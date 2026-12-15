@@ -8,31 +8,28 @@ struct ContentView: View {
     private var palette: Palette { Palette.forStatus(vpn.status) }
 
     var body: some View {
+        TabView(selection: $tab) {
+            page { HomeScreen(palette: palette) }
+                .tabItem { Label(AppTab.home.title, systemImage: AppTab.home.icon) }
+                .tag(AppTab.home)
+            page { ProfileScreen(palette: palette) }
+                .tabItem { Label(AppTab.profile.title, systemImage: AppTab.profile.icon) }
+                .tag(AppTab.profile)
+        }
+        .tint(palette.light)
+        .preferredColorScheme(.dark)
+    }
+
+    private func page<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         ZStack {
             SceneBackground(palette: palette, isOn: vpn.isOn)
-
             VStack(spacing: 0) {
                 HeaderView(palette: palette)
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
-
-                Group {
-                    switch tab {
-                    case .home:
-                        HomeScreen(palette: palette).transition(.opacity)
-                    case .profile:
-                        ProfileScreen(palette: palette).transition(.opacity)
-                    }
-                }
-                .frame(maxHeight: .infinity)
-                .animation(.easeOut(duration: 0.18), value: tab)
-
-                GlassTabBar(selection: $tab, palette: palette)
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 6)
+                content().frame(maxHeight: .infinity)
             }
         }
-        .preferredColorScheme(.dark)
     }
 }
 
@@ -42,7 +39,7 @@ struct HomeScreen: View {
 
     private var statusColor: Color {
         switch vpn.status {
-        case .connected: return Theme.jade
+        case .connected: return palette.light
         case .connecting, .reasserting, .disconnecting: return Color(hex: 0xFFC25A)
         default: return Theme.text
         }

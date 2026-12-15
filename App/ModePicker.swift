@@ -5,30 +5,35 @@ struct ModePicker: View {
     let palette: Palette
 
     var body: some View {
-        GlassSegmented(
-            items: RouteMode.allCases,
-            selection: Binding(get: { vpn.mode }, set: { vpn.setMode($0) }),
-            tint: palette.main.opacity(0.14),
-            height: 62,
-            corner: 22
-        ) { mode, isSelected in
-            HStack(spacing: 7) {
-                Image(systemName: mode.icon)
-                    .font(.system(size: 16))
-                    .foregroundColor(isSelected ? Color.white : Theme.goldDim)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(mode.title)
-                        .font(Theme.title(14))
-                        .foregroundColor(isSelected ? Color.white : Theme.text)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Text(mode.caption)
-                        .font(Theme.body(11))
-                        .foregroundColor(isSelected ? Color.white.opacity(0.85) : Theme.muted)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+        VStack(spacing: 7) {
+            Picker("Режим работы", selection: Binding(
+                get: { vpn.mode },
+                set: { vpn.setMode($0) }
+            )) {
+                ForEach(RouteMode.allCases, id: \.self) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityLabel("Режим работы")
+            HStack(spacing: 0) {
+                ForEach(RouteMode.allCases, id: \.self) { mode in
+                    HStack(spacing: 3) {
+                        Image(systemName: mode.icon)
+                            .font(.system(size: 10, weight: .medium))
+                        Text(mode.caption)
+                            .font(Theme.body(10))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .foregroundStyle(vpn.mode == mode ? palette.light : Theme.muted)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityHidden(true)
                 }
             }
         }
+        .padding(8)
+        .frame(minHeight: 72)
+        .liquidGlass(RoundedRectangle(cornerRadius: 27, style: .continuous), tint: Color.black.opacity(0.12))
     }
 }

@@ -71,14 +71,17 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             }
             config = SingConfig.buildDirect(strategy: strategy, customArgs: customArgs, warp: warp)
         } else {
-            // CDN — основной вход. Если он не вшит при сборке, пробуем Reality, затем Hysteria2.
-            let useCDN = !Credentials.cdnUUID.isEmpty
-            let useReality = !useCDN && !Credentials.realityUUID.isEmpty
-            let host = useCDN ? Credentials.cdnServer : (useReality ? Credentials.realityServer : Credentials.server)
+            // CDN is primary; Reality is the only fallback when CDN credentials are absent.
+            let useCDN = !Credentials.cdnUUID.isEmpty && !Credentials.cdnServer.isEmpty
+            guard useCDN || (!Credentials.realityUUID.isEmpty && !Credentials.realityServer.isEmpty) else {
+                throw NSError(domain: "Sanhehuey", code: 2,
+                              userInfo: [NSLocalizedDescriptionKey: "Не настроено подключение CDN или Reality"])
+            }
+            let host = useCDN ? Credentials.cdnServer : Credentials.realityServer
             let serverIP = ServerResolver.resolve(host)
-            let label = useCDN ? "cdn" : (useReality ? "reality" : "hysteria2")
+            let label = useCDN ? "cdn" : "reality"
             NSLog("[Sanhehuey] \(label) \(host) -> \(serverIP)")
-            config = SingConfig.build(mode: mode, server: serverIP, reality: useReality, cdn: useCDN)
+            config = SingConfig.build(mode: mode, server: serverIP, cdn: useCDN)
         }
         let service = LibboxNewService(config, platform, &error)
         if let error { throw error }

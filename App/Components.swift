@@ -25,10 +25,11 @@ struct HeaderView: View {
         VStack(spacing: 5) {
             HStack(alignment: .lastTextBaseline, spacing: 8) {
                 Text("SanHeHuey")
-                    .font(Theme.hero(34))
+                    .font(.system(size: 34, weight: .medium, design: .serif))
+                    .tracking(0.6)
                     .foregroundStyle(Theme.goldGradient)
                 Text("VPN")
-                    .font(Theme.title(17))
+                    .font(.system(size: 15, weight: .semibold))
                     .tracking(2)
                     .foregroundColor(palette.main)
                     .shadow(color: palette.glow.opacity(0.7), radius: 8)
@@ -138,29 +139,6 @@ struct TrafficStrip: View {
                 .foregroundColor(Theme.muted)
         }
         .frame(maxWidth: .infinity)
-    }
-}
-
-struct GlassTabBar: View {
-    @Binding var selection: AppTab
-    let palette: Palette
-
-    var body: some View {
-        GlassSegmented(
-            items: AppTab.allCases,
-            selection: $selection,
-            tint: palette.main.opacity(0.14),
-            height: 52,
-            corner: 26
-        ) { tab, isSelected in
-            VStack(spacing: 3) {
-                Image(systemName: tab.icon)
-                    .font(.system(size: 17))
-                Text(tab.title)
-                    .font(Theme.label(12))
-            }
-            .foregroundColor(isSelected ? palette.light : Theme.muted)
-        }
     }
 }
 

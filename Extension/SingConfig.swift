@@ -163,10 +163,6 @@ enum SingConfig {
         return String(data: data, encoding: .utf8) ?? "{}"
     }
 
-    /// UDP-порты сервера в порядке предпочтения. На сервере 4500, 3478 и 500 перенаправлены на Hysteria2.
-    /// Операторы их почти не трогают (IPsec NAT-T, STUN, IKE), в отличие от 443, который режут и тормозят.
-    static let udpPorts = [4500, 3478, 500]
-
     // MARK: - CDN (Cloudflare)
 
     /// Диапазоны Cloudflare: (первый адрес, размер).
@@ -214,47 +210,12 @@ enum SingConfig {
     }
 
     /// `server` — уже готовый IPv4-адрес сервера (см. ServerResolver), чтобы запуск не зависел от DNS.
-    static func build(mode: RouteMode, server: String, reality: Bool = false, cdn: Bool = false) -> String {
-        // Несколько входов на один сервер. Пока проверка не завершена, идёт первый (4500),
-        // потом группа сама держится того порта, который отвечает быстрее всех.
-        func hysteria(tag: String, port: Int) -> [String: Any] {
-            return [
-                "type": "hysteria2",
-                "tag": tag,
-                "server": server,
-                "server_port": port,
-                "password": Credentials.password,
-                "obfs": [
-                    "type": "salamander",
-                    "password": Credentials.obfsPassword
-                ],
-                "tls": [
-                    "enabled": true,
-                    "server_name": Credentials.sni
-                ]
-            ]
-        }
-        var ports = udpPorts
-        if !ports.contains(Credentials.port) { ports.append(Credentials.port) }
-        let tags: [String] = ports.map { "hy2-\($0)" }
-        let endpoints: [[String: Any]] = ports.map { hysteria(tag: "hy2-\($0)", port: $0) }
-        let proxy: [String: Any] = [
-            "type": "urltest",
-            "tag": "proxy",
-            "outbounds": tags,
-            "url": "https://www.gstatic.com/generate_204",
-            "interval": "30s",
-            "tolerance": 100,
-            "idle_timeout": "30m",
-            "interrupt_exist_connections": false
-        ]
-
+    static func build(mode: RouteMode, server: String, cdn: Bool) -> String {
         var dnsRules: [[String: Any]] = []
         var routeRules: [[String: Any]] = [
             ["action": "sniff"],
             ["protocol": "dns", "action": "hijack-dns"],
-            // QUIC (UDP 443) внутри туннеля отклоняем: приложения мгновенно переходят на TCP.
-            // QUIC поверх QUIC даёт зависания видео (Shorts) из-за двойного контроля перегрузки.
+            // Сохраняем существующую политику UDP 443 для совместимости.
             ["network": "udp", "port": 443, "action": "reject"],
             ["ip_is_private": true, "action": "route", "outbound": "direct"]
         ]
@@ -300,7 +261,7 @@ enum SingConfig {
             ]
             let cdnOutbounds: [[String: Any]] = nodes.indices.map { cdnOutbound(tag: "cdn-\($0)", address: nodes[$0]) }
             outbounds = [cdnGroup] + cdnOutbounds + [direct]
-        } else if reality {
+        } else {
             // Вход через VLESS Reality: один TCP-выход с тем же именем "proxy"
             let vless: [String: Any] = [
                 "type": "vless",
@@ -322,8 +283,6 @@ enum SingConfig {
                 ]
             ]
             outbounds = [vless, direct]
-        } else {
-            outbounds = [proxy] + endpoints + [direct]
         }
 
         let config: [String: Any] = [

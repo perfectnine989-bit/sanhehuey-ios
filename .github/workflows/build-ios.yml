@@ -42,26 +42,12 @@ jobs:
 
       - name: Inject key from secret
         env:
-          HY2_LINK: ${{ secrets.HY2_LINK }}
           VLESS_LINK: ${{ secrets.VLESS_LINK }}
           CDN_LINK: ${{ secrets.CDN_LINK }}
         run: |
           python3 - <<'PY'
           import os, sys, urllib.parse as u
-          link = os.environ.get('HY2_LINK', '').strip()
-          if not link:
-              sys.exit('Secret HY2_LINK is empty')
-          p = u.urlparse(link)
-          q = u.parse_qs(p.query)
-          code = (
-              'enum Credentials {\n'
-              '    static let server = "%s"\n'
-              '    static let port = %d\n'
-              '    static let password = "%s"\n'
-              '    static let sni = "%s"\n'
-              '    static let obfsPassword = "%s"\n'
-              '}\n'
-          ) % (p.hostname, p.port or 443, u.unquote(p.username or ''), q.get('peer', [p.hostname])[0], q.get('obfs-password', [''])[0])
+          code = 'enum Credentials {\n}\n'
           vl = os.environ.get('VLESS_LINK', '').strip()
           r = ['', 8443, '', '', '', '']
           if vl:
@@ -85,6 +71,8 @@ jobs:
               h = cu.hostname or ''
               c = [h, cu.port or 443, u.unquote(cu.username or ''),
                    cq.get('sni', [h])[0], cq.get('host', [h])[0], cq.get('path', ['/'])[0]]
+          if not c[0] or not c[2]:
+              sys.exit('Secret CDN_LINK is empty or invalid; CDN is required for release builds')
           cdnx = (
               '    static let cdnServer = "%s"\n'
               '    static let cdnPort = %d\n'
@@ -97,7 +85,6 @@ jobs:
           print('CDN:', 'on, ' + c[0] if c[2] else 'not set')
           open('Extension/Credentials.swift', 'w').write(code)
           print('Reality:', 'on, ' + r[0] if r[2] else 'not set')
-          print('Credentials written for', p.hostname)
           PY
 
       - name: Register WARP
@@ -210,7 +197,6 @@ jobs:
           rm -rf Payload && mkdir Payload && cp -R "$APP" Payload/
           ldid -SApp/App.entitlements Payload/Sanhehuey.app/Sanhehuey || true
           ldid -SExtension/Extension.entitlements Payload/Sanhehuey.app/PlugIns/SanhehueyTunnel.appex/SanhehueyTunnel || true
-          ldid -S Payload/Sanhehuey.app/PlugIns/SanhehueyWidgets.appex/SanhehueyWidgets || true
           ls Payload/Sanhehuey.app/PlugIns
           zip -qry Sanhehuey-unsigned.ipa Payload
           ls -la Sanhehuey-unsigned.ipa

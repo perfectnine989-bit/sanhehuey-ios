@@ -1,10 +1,5 @@
-// Заглушка. При сборке в GitHub Actions файл перезаписывается ключом из секрета HY2_LINK.
+// Заглушка. GitHub Actions подставляет CDN_LINK и VLESS_LINK.
 enum Credentials {
-    static let server = ""
-    static let port = 443
-    static let password = ""
-    static let sni = ""
-    static let obfsPassword = ""
     // VLESS Reality (секрет VLESS_LINK). Пустой uuid — Reality не настроен.
     static let realityServer = ""
     static let realityPort = 8443

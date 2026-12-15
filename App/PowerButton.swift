@@ -3,9 +3,13 @@ import UIKit
 
 struct PressScaleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.965 : 1)
-            .animation(.spring(response: 0.26, dampingFraction: 0.7), value: configuration.isPressed)
+        if #available(iOS 26.0, *) {
+            configuration.label
+        } else {
+            configuration.label
+                .scaleEffect(configuration.isPressed ? 0.965 : 1)
+                .animation(.spring(response: 0.26, dampingFraction: 0.7), value: configuration.isPressed)
+        }
     }
 }
 

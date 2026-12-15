@@ -15,7 +15,7 @@ extension Color {
 
 func fract(_ v: Double) -> Double { v - floor(v) }
 
-/// Цветовая схема меняется от состояния: красная (выкл), янтарная (подключение), изумрудная (включено).
+/// Цветовая схема меняется от состояния: красная (выкл), янтарная (подключение), платиновая (включено).
 struct Palette {
     let main: Color
     let light: Color
@@ -23,7 +23,7 @@ struct Palette {
 
     static let idle = Palette(main: Color(hex: 0xD81E3C), light: Color(hex: 0xFF8A78), glow: Color(hex: 0xFF2D4F))
     static let busy = Palette(main: Color(hex: 0xF2A21E), light: Color(hex: 0xFFD684), glow: Color(hex: 0xFFB020))
-    static let on = Palette(main: Color(hex: 0x24C58E), light: Color(hex: 0xC4FFE8), glow: Color(hex: 0x3FD9A0))
+    static let on = Palette(main: Color(hex: 0x829AB6), light: Color(hex: 0xE2EAF4), glow: Color(hex: 0xA8BBD3))
 
     static func forStatus(_ status: NEVPNStatus) -> Palette {
         switch status {
