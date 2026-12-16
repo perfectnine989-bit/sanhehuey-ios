@@ -89,7 +89,7 @@ final class SiteAPI {
         } else if method == "POST" {
             req.httpBody = Data()
         }
-        let (data, response) = try await session.data(for: req)
+        let (data, response) = try await SiteRoutes.shared.send(req, fallback: session)
         return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
     }
 
