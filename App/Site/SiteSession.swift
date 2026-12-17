@@ -51,31 +51,92 @@ final class SiteSession: ObservableObject {
 
     // MARK: загрузка данных
 
+    @Published var issue: String?
+    @Published var savedName: String?
+    private var revision = 0
+    private var snapshot: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("account-preview-v1")
+    }
+    private struct Preview: Codable {
+        let name: String
+        let image: Data?
+        let date: Date
+    }
+
+    init() {
+        guard let data = try? Data(contentsOf: snapshot),
+              let preview = try? JSONDecoder().decode(Preview.self, from: data),
+              Date().timeIntervalSince(preview.date) < 86400 else { return }
+        savedName = preview.name
+        avatar = preview.image.flatMap { UIImage(data: $0) }
+    }
+
+    private func forget() {
+        try? FileManager.default.removeItem(at: snapshot)
+        savedName = nil
+        avatar = nil
+        balance = 0
+        user = [:]
+    }
+
+    private func failure(_ stage: String, _ error: Error) -> String {
+        if let apiError = error as? APIError { return stage + " · " + apiError.message }
+        return stage + " · сеть " + String((error as NSError).code)
+    }
+
     func refresh() async {
-        if let r = try? await api.json("/api/me"), r.status == 200 {
+        revision += 1
+        let ticket = revision
+        var stage = "Профиль"
+        do {
+            let r = try await api.json("/api/me")
+            guard ticket == revision else { return }
+            loaded = true
+            if r.status == 401 { forget(); issue = nil; return }
+            guard r.status == 200 else { throw APIError("HTTP " + String(r.status)) }
+            guard r.obj["exists"] != nil else { throw APIError("неожиданный ответ") }
+            if !jBool(r.obj["exists"]) { forget(); issue = nil; return }
+            let name = jStr(r.obj["client_name"])
+            if (savedName ?? displayName) != (name.isEmpty ? "Пользователь" : name) ||
+                (!user.isEmpty && jStr(r.obj["tg_username"]) != tgUsername) {
+                avatar = nil
+                balance = 0
+            }
             user = r.obj
+            savedName = nil
+            issue = nil
             api.saveCookies()
-        }
-        loaded = true
-        guard isLoggedIn else {
-            balance = 0
-            avatar = nil
-            return
-        }
-        if let b = try? await api.json("/api/balance"), b.status == 200 {
+            if !telegramLinked { avatar = nil }
+            savePreview()
+            async let funds = api.json("/api/balance")
+            var imageIssue: String?
+            if telegramLinked {
+                do {
+                    let (status, data) = try await api.request("/api/telegram/avatar")
+                    guard ticket == revision else { return }
+                    guard status == 200 else { throw APIError("HTTP " + String(status)) }
+                    guard let photo = UIImage(data: data) else { throw APIError("неполное изображение") }
+                    avatar = photo
+                    savePreview()
+                } catch { imageIssue = failure("Фото", error) }
+            }
+            stage = "Баланс"
+            let b = try await funds
+            guard ticket == revision else { return }
+            guard b.status == 200 else { throw APIError("HTTP " + String(b.status)) }
             balance = jNum(b.obj["balance"])
-        }
-        if telegramLinked {
-            await loadAvatar()
-        } else {
-            avatar = nil
+            issue = imageIssue
+        } catch {
+            guard ticket == revision else { return }
+            loaded = true
+            issue = failure(stage, error)
         }
     }
 
-    private func loadAvatar() async {
-        if let (status, data) = try? await api.request("/api/telegram/avatar"), status == 200, let image = UIImage(data: data) {
-            avatar = image
-        }
+    private func savePreview() {
+        let preview = Preview(name: displayName, image: avatar?.jpegData(compressionQuality: 0.8), date: Date())
+        try? JSONEncoder().encode(preview).write(to: snapshot, options: [.atomic, .completeFileProtection])
     }
 
     // MARK: вход через Telegram
@@ -130,6 +191,7 @@ final class SiteSession: ObservableObject {
         switch jStr(r.obj["status"]) {
         case "ok", "linked":
             api.saveCookies()
+            forget()
             loginToken = nil
             login = .idle
             await refresh()
@@ -157,6 +219,9 @@ final class SiteSession: ObservableObject {
 
     func logout() async {
         _ = try? await api.json("/api/auth/logout", method: "POST")
+        revision += 1
+        forget()
+        issue = nil
         api.clearCookies()
         user = [:]
         balance = 0

@@ -136,8 +136,19 @@ actor SiteRoutes {
     private let monitor = NWPathMonitor()
     private var epoch = 0
 
+    private var pathKey: String?
+    private func changed(_ key: String) {
+        defer { pathKey = key }
+        guard let old = pathKey, old != key else { return }
+        reset()
+        NotificationCenter.default.post(name: .siteNetworkChanged, object: nil)
+    }
+
     private init() {
-        monitor.pathUpdateHandler = { [weak self] _ in Task { await self?.reset() } }
+        monitor.pathUpdateHandler = { [weak self] path in
+            let key = "\(path.status)-\(path.usesInterfaceType(.wifi))-\(path.usesInterfaceType(.cellular))-\(path.usesInterfaceType(.other))"
+            Task { await self?.changed(key) }
+        }
         monitor.start(queue: DispatchQueue(label: "online.sanhehuey.site.path"))
     }
 
@@ -215,12 +226,13 @@ actor SiteRoutes {
                 group.addTask {
                     guard let route = try? await SiteRoute(ip: ip) else { return nil }
                     var probe = URLRequest(url: URL(string: "https://\(host)/api/me")!,
-                                           cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3)
+                                           cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
                     probe.httpMethod = "GET"
                     probe.httpShouldHandleCookies = false
+                    probe.setValue("application/json", forHTTPHeaderField: "Accept")
                     guard let (body, raw) = try? await route.perform(probe), let http = raw as? HTTPURLResponse,
                           http.url?.host == host, http.url?.scheme == "https",
-                          http.statusCode == 200, body.count <= 262144,
+                          [200, 401].contains(http.statusCode), body.count <= 262144,
                           (try? JSONSerialization.jsonObject(with: body)) is [String: Any] else { return nil }
                     return route
                 }
@@ -237,7 +249,8 @@ actor SiteRoutes {
         if let pending {
             let version = epoch
             let result = await pending.value
-            return version == epoch ? result : nil
+            if version != epoch { return await choose() }
+            return result
         }
         let version = epoch
         let job = Task.detached { () -> SiteRoute? in
@@ -260,15 +273,28 @@ actor SiteRoutes {
             selected = best
             until = Date().addingTimeInterval(60)
         }
-        return version == epoch ? best : nil
+        if version != epoch { return await choose() }
+        return best
     }
 
     func warmUp() async { _ = await choose() }
 
     func send(_ request: URLRequest, fallback: URLSession) async throws -> (Data, URLResponse) {
-        guard request.url?.host == Self.host, request.url?.scheme == "https",
-              let route = await choose() else { return try await fallback.data(for: request) }
-        do { return try await route.perform(request) }
+        guard request.url?.host == Self.host, request.url?.scheme == "https" else { return try await fallback.data(for: request) }
+        guard let route = await choose() else {
+            var direct = request
+            if direct.httpMethod == "GET" { direct.timeoutInterval = 6 }
+            return try await fallback.data(for: direct)
+        }
+        do {
+            let pair = try await route.perform(request)
+            if let http = pair.1 as? HTTPURLResponse, (500...599).contains(http.statusCode),
+               request.httpMethod == "GET", ["/api/me", "/api/balance", "/api/telegram/avatar"].contains(request.url?.path ?? "") {
+                if selected === route { reset() }
+                if let next = await choose(), let retry = try? await next.perform(request) { return retry }
+            }
+            return pair
+        }
         catch {
             if selected === route { reset() }
             // Never replay mutations or login links.
@@ -279,3 +305,5 @@ actor SiteRoutes {
         }
     }
 }
+
+extension Notification.Name { static let siteNetworkChanged = Notification.Name("site.network.changed") }

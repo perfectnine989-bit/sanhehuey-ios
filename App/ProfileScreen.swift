@@ -29,6 +29,11 @@ struct ProfileScreen: View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 16) {
                 identity
+                if let issue = site.issue {
+                    Text(issue + " · Потяни вниз для повтора")
+                        .font(Theme.body(13)).foregroundColor(Theme.muted)
+                        .multilineTextAlignment(.center)
+                }
                 if site.isLoggedIn { accountCard }
 
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
@@ -96,6 +101,10 @@ struct ProfileScreen: View {
                 if !site.telegramLinked {
                     LoginButton(link: true).padding(.horizontal, 12)
                 }
+            } else if let saved = site.savedName {
+                Text(saved).font(Theme.hero(28)).foregroundStyle(Theme.goldGradient)
+                Text("Сохранённый профиль").font(Theme.body(13)).foregroundColor(Theme.muted)
+                if site.issue != nil { LoginButton().padding(.horizontal, 12) }
             } else {
                 VStack(spacing: 6) {
                     Text("BossTriad")

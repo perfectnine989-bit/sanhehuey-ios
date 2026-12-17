@@ -1,4 +1,5 @@
 import SwiftUI
+import NetworkExtension
 
 @main
 struct SanhehueyApp: App {
@@ -16,6 +17,13 @@ struct SanhehueyApp: App {
                 .task {
                     await LegacyActivityCleanup.endAll()
                     if vpn.mode != .direct { await site.refresh() }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .siteNetworkChanged)) { _ in
+                    guard scenePhase == .active, vpn.mode != .direct else { return }
+                    Task { await site.refresh() }
+                }
+                .onChange(of: vpn.status) { _, value in
+                    if value == .connected && vpn.mode != .direct { Task { await site.refresh() } }
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
