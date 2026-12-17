@@ -84,17 +84,58 @@ final class SiteSession: ObservableObject {
 
     private func failure(_ stage: String, _ error: Error) -> String {
         if let apiError = error as? APIError { return stage + " · " + apiError.message }
-        return stage + " · сеть " + String((error as NSError).code)
+        let e = error as NSError
+        if error is CancellationError || (e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled) {
+            return stage + " · запрос отменён (−999)"
+        }
+        return stage + " · " + e.domain + " " + String(e.code)
     }
 
-    func refresh() async {
+    // The session owns this task: cancelling a SwiftUI .task must not cancel the HTTP request.
+    private var activeLoad: Task<Void, Never>?
+    private var pendingNetworkRefresh = false
+
+    private func invalidateLoad() {
+        revision += 1
+        activeLoad?.cancel()
+        activeLoad = nil
+        checking = false
+        pendingNetworkRefresh = false
+    }
+
+    func refresh(networkChanged: Bool = false) async {
+        if let running = activeLoad {
+            if networkChanged { pendingNetworkRefresh = true }
+            await running.value
+            return
+        }
         revision += 1
         let ticket = revision
         checking = true
-        defer { if ticket == revision { checking = false } }
+        let job = Task { @MainActor in
+            defer {
+                if self.revision == ticket {
+                    self.activeLoad = nil
+                    self.checking = false
+                    self.pendingNetworkRefresh = false
+                }
+            }
+            await self.loadProfile(ticket)
+            guard self.revision == ticket, !Task.isCancelled,
+                  self.pendingNetworkRefresh, self.issue != nil else { return }
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard self.revision == ticket, !Task.isCancelled else { return }
+            await self.loadProfile(ticket)
+        }
+        activeLoad = job
+        await job.value
+    }
+
+    private func loadProfile(_ ticket: Int) async {
         let hadCookies = api.hasProfileCookies
         var stage = "Профиль"
         do {
+            try Task.checkCancellation()
             let r = try await api.json("/api/me")
             guard ticket == revision else { return }
             loaded = true
@@ -214,6 +255,7 @@ final class SiteSession: ObservableObject {
         guard loginToken == token else { return false }
         switch jStr(r.obj["status"]) {
         case "ok", "linked":
+            invalidateLoad()
             api.saveCookies()
             forget()
             loginToken = nil
@@ -243,7 +285,7 @@ final class SiteSession: ObservableObject {
 
     func logout() async {
         _ = try? await api.json("/api/auth/logout", method: "POST")
-        revision += 1
+        invalidateLoad()
         forget()
         issue = nil
         checking = false

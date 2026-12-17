@@ -113,7 +113,9 @@ struct ProfileScreen: View {
             } else if let saved = site.savedName {
                 Text(saved).font(Theme.hero(28)).foregroundStyle(Theme.goldGradient)
                 Text("Сохранённый профиль").font(Theme.body(13)).foregroundColor(Theme.muted)
-                if site.issue != nil { LoginButton().padding(.horizontal, 12) }
+                if site.issue != nil && !site.checking {
+                    Button("Повторить загрузку") { Task { await site.refresh() } }
+                }
             } else if site.checking || !site.loaded {
                 EmptyView()
             } else if site.issue != nil {

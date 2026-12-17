@@ -298,6 +298,23 @@ actor SiteRoutes {
     func warmUp() async { _ = await choose() }
 
     func send(_ request: URLRequest, fallback: URLSession) async throws -> (Data, URLResponse) {
+        try Task.checkCancellation()
+        do { return try await performOnce(request, fallback: fallback) }
+        catch {
+            let e = error as NSError
+            guard !Task.isCancelled, e.domain == NSURLErrorDomain, e.code == NSURLErrorCancelled,
+                  request.httpMethod == "GET", request.url?.host == Self.host,
+                  ["/api/me", "/api/balance", "/api/telegram/avatar"].contains(request.url?.path ?? "") else { throw error }
+            // One fresh session on transport cancellation, never replay auth or writes.
+            try await Task.sleep(nanoseconds: 450_000_000)
+            let config = fallback.configuration
+            let session = URLSession(configuration: config)
+            defer { session.finishTasksAndInvalidate() }
+            return try await session.data(for: request)
+        }
+    }
+
+    private func performOnce(_ request: URLRequest, fallback: URLSession) async throws -> (Data, URLResponse) {
         guard request.url?.host == Self.host, request.url?.scheme == "https" else { return try await fallback.data(for: request) }
         guard let route = await choose() else {
             var direct = request

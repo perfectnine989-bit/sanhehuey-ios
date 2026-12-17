@@ -20,10 +20,10 @@ struct SanhehueyApp: App {
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .siteNetworkChanged)) { _ in
                     guard scenePhase == .active, vpn.mode != .direct else { return }
-                    Task { await site.refresh() }
+                    Task { await site.refresh(networkChanged: true) }
                 }
                 .onChange(of: vpn.status) { _, value in
-                    if value == .connected && vpn.mode != .direct { Task { await site.refresh() } }
+                    if value == .connected && vpn.mode != .direct { Task { await site.refresh(networkChanged: true) } }
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
