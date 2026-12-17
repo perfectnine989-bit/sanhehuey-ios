@@ -165,7 +165,7 @@ enum SingConfig {
 
     // MARK: - CDN (Cloudflare)
 
-    private static func cdnOutbound(tag: String, address: String) -> [String: Any] {
+    private static func cdnOutbound(tag: String, address: String, relay: Bool = false) -> [String: Any] {
         let tls: [String: Any] = [
             "enabled": true,
             "server_name": Credentials.cdnSNI,
@@ -181,7 +181,7 @@ enum SingConfig {
             "type": "vless",
             "tag": tag,
             "server": address,
-            "server_port": Credentials.cdnPort,
+            "server_port": relay ? FinlandRelay.port : Credentials.cdnPort,
             "uuid": Credentials.cdnUUID,
             "packet_encoding": "xudp",
             "tls": tls,
@@ -252,6 +252,12 @@ enum SingConfig {
             let nodes = SiteAndTunnelNodes.cloudflareNodes(primary: server)
             var exits = nodes.indices.map { cdnOutbound(tag: "cdn-\($0)", address: nodes[$0]) }
             var tags = nodes.indices.map { "cdn-\($0)" }
+            // The core tests four routes concurrently. Include both independent IPs in the first batch.
+            for (index, address) in FinlandRelay.addresses.enumerated() {
+                let tag = "fi-\(index)"
+                exits.append(cdnOutbound(tag: tag, address: address, relay: true))
+                tags.insert(tag, at: min(2 + index, tags.count))
+            }
             if let backup {
                 exits.append(realityOutbound(tag: "backup", server: backup))
                 tags.append("backup")

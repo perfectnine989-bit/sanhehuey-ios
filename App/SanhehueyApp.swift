@@ -23,7 +23,7 @@ struct SanhehueyApp: App {
                     Task { await site.refresh(networkChanged: true) }
                 }
                 .onChange(of: vpn.routeState) { _, value in
-                    guard vpn.mode != .direct, value.hasPrefix("cdn-") || value == "backup" else { return }
+                    guard vpn.mode != .direct, value.hasPrefix("cdn-") || value.hasPrefix("fi-") || value == "backup" else { return }
                     Task {
                         await SiteRoutes.shared.tunnelReady()
                         await site.refresh(networkChanged: true)

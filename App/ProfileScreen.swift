@@ -6,6 +6,12 @@ struct ProfileScreen: View {
     @ObservedObject private var stats = StatsStore.shared
     let palette: Palette
 
+    private var relayLabel: String? {
+        guard vpn.mode != .direct, vpn.routeState.hasPrefix("fi-"),
+              let index = Int(vpn.routeState.dropFirst(3)), FinlandRelay.addresses.indices.contains(index) else { return nil }
+        return "Финляндия №\(index + 1)"
+    }
+
     private var appVersion: String {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
@@ -50,8 +56,8 @@ struct ProfileScreen: View {
                 }
 
                 infoCard(title: "СОЕДИНЕНИЕ", rows: [
-                    ("Протокол", vpn.mode == .direct ? "Без сервера" : (vpn.routeState == "backup" ? ServerEntry.reality.protocolName : EntryStore.current.protocolName)),
-                    ("Маскировка", vpn.mode == .direct ? "Обход DPI на телефоне" : (vpn.routeState == "backup" ? ServerEntry.reality.masking : EntryStore.current.masking)),
+                    ("Протокол", vpn.mode == .direct ? "Без сервера" : (vpn.routeState == "backup" ? ServerEntry.reality.protocolName : (relayLabel == nil ? EntryStore.current.protocolName : "VLESS · Финляндия"))),
+                    ("Маскировка", vpn.mode == .direct ? "Обход DPI на телефоне" : (vpn.routeState == "backup" ? ServerEntry.reality.masking : (relayLabel ?? EntryStore.current.masking))),
                     ("Режим", vpn.mode.title),
                     ("Статус", vpn.statusText)
                 ])

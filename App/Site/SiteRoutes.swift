@@ -8,10 +8,12 @@ private final class SiteBridge: @unchecked Sendable {
     private let queue = DispatchQueue(label: "online.sanhehuey.site.bridge")
     private let listener: NWListener
     private let target: NWEndpoint.Host
+    private let port: NWEndpoint.Port
     private var connections: [ObjectIdentifier: NWConnection] = [:]
 
     init(ip: String) throws {
         target = NWEndpoint.Host(ip)
+        port = FinlandRelay.addresses.contains(ip) ? NWEndpoint.Port(rawValue: UInt16(FinlandRelay.port))! : 443
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: parameters)
@@ -60,7 +62,7 @@ private final class SiteBridge: @unchecked Sendable {
                   String(decoding: data, as: UTF8.self).lowercased().hasPrefix("connect sanhehuey.online:443 http/1.") else {
                 self.close(client); return
             }
-            let remote = NWConnection(host: self.target, port: 443, using: .tcp)
+            let remote = NWConnection(host: self.target, port: self.port, using: .tcp)
             self.connections[ObjectIdentifier(remote)] = remote
             remote.stateUpdateHandler = { [weak self, weak remote] state in
                 guard let self, let remote else { return }
@@ -239,7 +241,7 @@ actor SiteRoutes {
 
     private static func race(_ candidates: [String?]) async -> SiteRoute? {
         await withTaskGroup(of: SiteRoute?.self) { group in
-            for ip in candidates.prefix(8) {
+            for ip in candidates.prefix(10) {
                 group.addTask {
                     guard let route = try? await SiteRoute(ip: ip) else { return nil }
                     var probe = URLRequest(url: URL(string: "https://\(host)/api/me")!,
@@ -275,7 +277,7 @@ actor SiteRoutes {
             // Race the native route and seven independent CDN routes even when DNS is unavailable.
             let nodes = SiteAndTunnelNodes.cloudflareNodes(primary: Self.host)
             let first: [String?] = [nil] + nodes.dropFirst().map { Optional($0) }
-            if let best = await Self.race(first) { return best }
+            if let best = await Self.race(first + FinlandRelay.addresses.map { Optional($0) }) { return best }
             guard !Task.isCancelled else { return nil }
             async let system = Self.addresses()
             async let alternate = Self.alternate()
@@ -313,7 +315,7 @@ actor SiteRoutes {
             let session = URLSession(configuration: fallback.configuration)
             defer { session.finishTasksAndInvalidate() }
             if let result = try? await session.data(for: native),
-               let status = (result.1 as? HTTPURLResponse)?.statusCode, status < 500 { return result }
+               let status = (result.1 as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) { return result }
             try Task.checkCancellation()
             preferTunnelUntil = .distantPast
         }
@@ -341,7 +343,7 @@ actor SiteRoutes {
         }
         do {
             let pair = try await route.perform(request)
-            if let http = pair.1 as? HTTPURLResponse, (500...599).contains(http.statusCode),
+            if let http = pair.1 as? HTTPURLResponse, (http.statusCode == 403 || (500...599).contains(http.statusCode)),
                request.httpMethod == "GET", ["/api/me", "/api/balance", "/api/telegram/avatar"].contains(request.url?.path ?? "") {
                 if selected === route { reset() }
                 if let next = await choose(), let retry = try? await next.perform(request) { return retry }
