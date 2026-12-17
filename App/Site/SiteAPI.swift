@@ -36,6 +36,7 @@ final class SiteAPI {
 
     private init() {
         let config = URLSessionConfiguration.default
+        config.urlCache = nil
         config.httpCookieStorage = HTTPCookieStorage.shared
         config.httpCookieAcceptPolicy = .always
         config.httpShouldSetCookies = true
@@ -46,8 +47,15 @@ final class SiteAPI {
 
     // MARK: cookie
 
+    private var profileCookies: [HTTPCookie] {
+        HTTPCookieStorage.shared.cookies(for: base.appendingPathComponent("api/me")) ?? []
+    }
+
+    var hasProfileCookies: Bool { !profileCookies.isEmpty }
+
     func saveCookies() {
-        let cookies = HTTPCookieStorage.shared.cookies(for: base) ?? []
+        let cookies = profileCookies
+        guard !cookies.isEmpty else { return }
         var list: [[String: Any]] = []
         for cookie in cookies {
             guard let props = cookie.properties else { continue }
@@ -63,14 +71,18 @@ final class SiteAPI {
         for dict in list {
             var props: [HTTPCookiePropertyKey: Any] = [:]
             for (key, value) in dict { props[HTTPCookiePropertyKey(rawValue: key)] = value }
-            if let cookie = HTTPCookie(properties: props) {
+            if let cookie = HTTPCookie(properties: props),
+               (cookie.expiresDate ?? .distantFuture) > Date(),
+               !profileCookies.contains(where: {
+                   $0.name == cookie.name && $0.path == cookie.path && $0.domain == cookie.domain
+               }) {
                 HTTPCookieStorage.shared.setCookie(cookie)
             }
         }
     }
 
     func clearCookies() {
-        for cookie in HTTPCookieStorage.shared.cookies(for: base) ?? [] {
+        for cookie in profileCookies {
             HTTPCookieStorage.shared.deleteCookie(cookie)
         }
         UserDefaults.standard.removeObject(forKey: cookieKey)
@@ -80,7 +92,8 @@ final class SiteAPI {
 
     func request(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> (Int, Data) {
         guard let url = URL(string: path, relativeTo: base)?.absoluteURL else { throw APIError("Неверный адрес") }
-        var req = URLRequest(url: url)
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+        req.setValue("no-cache, no-store", forHTTPHeaderField: "Cache-Control")
         req.httpMethod = method
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body {

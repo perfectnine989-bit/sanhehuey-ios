@@ -106,6 +106,8 @@ private final class SiteRoute: @unchecked Sendable {
 
     init(ip: String?) async throws {
         let config = URLSessionConfiguration.default
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.httpCookieStorage = HTTPCookieStorage.shared
         config.httpCookieAcceptPolicy = .always
         config.httpShouldSetCookies = true
@@ -117,6 +119,21 @@ private final class SiteRoute: @unchecked Sendable {
             bridge = relay
         } else { bridge = nil }
         session = URLSession(configuration: config)
+    }
+
+    // Never share cookies, credentials, or cached /api/me responses with a probe.
+    func check(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        let config = URLSessionConfiguration.ephemeral
+        config.proxyConfigurations = session.configuration.proxyConfigurations
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.httpCookieAcceptPolicy = .never
+        config.urlCredentialStorage = nil
+        config.urlCache = nil
+        config.timeoutIntervalForResource = 7
+        let probeSession = URLSession(configuration: config)
+        defer { probeSession.invalidateAndCancel(); withExtendedLifetime(self) {} }
+        return try await probeSession.data(for: request)
     }
 
     func perform(_ request: URLRequest) async throws -> (Data, URLResponse) {
@@ -229,8 +246,9 @@ actor SiteRoutes {
                                            cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
                     probe.httpMethod = "GET"
                     probe.httpShouldHandleCookies = false
+                    probe.setValue("no-store", forHTTPHeaderField: "Cache-Control")
                     probe.setValue("application/json", forHTTPHeaderField: "Accept")
-                    guard let (body, raw) = try? await route.perform(probe), let http = raw as? HTTPURLResponse,
+                    guard let (body, raw) = try? await route.check(probe), let http = raw as? HTTPURLResponse,
                           http.url?.host == host, http.url?.scheme == "https",
                           [200, 401].contains(http.statusCode), body.count <= 262144,
                           (try? JSONSerialization.jsonObject(with: body)) is [String: Any] else { return nil }

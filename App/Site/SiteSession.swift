@@ -51,6 +51,8 @@ final class SiteSession: ObservableObject {
 
     // MARK: загрузка данных
 
+    @Published var checking = false
+    @Published var sessionNote: String?
     @Published var issue: String?
     @Published var savedName: String?
     private var revision = 0
@@ -88,15 +90,31 @@ final class SiteSession: ObservableObject {
     func refresh() async {
         revision += 1
         let ticket = revision
+        checking = true
+        defer { if ticket == revision { checking = false } }
+        let hadCookies = api.hasProfileCookies
         var stage = "Профиль"
         do {
             let r = try await api.json("/api/me")
             guard ticket == revision else { return }
             loaded = true
-            if r.status == 401 { forget(); issue = nil; return }
+            if r.status == 401 {
+                forget()
+                issue = nil
+                sessionNote = "HTTP 401 · Сервер требует повторный вход"
+                return
+            }
             guard r.status == 200 else { throw APIError("HTTP " + String(r.status)) }
             guard r.obj["exists"] != nil else { throw APIError("неожиданный ответ") }
-            if !jBool(r.obj["exists"]) { forget(); issue = nil; return }
+            if !jBool(r.obj["exists"]) {
+                forget()
+                issue = nil
+                sessionNote = hadCookies
+                    ? "HTTP 200 · Сервер вернул гостевой профиль при наличии cookies"
+                    : "HTTP 200 · На устройстве нет cookies для профиля"
+                return
+            }
+            sessionNote = nil
             let name = jStr(r.obj["client_name"])
             if (savedName ?? displayName) != (name.isEmpty ? "Пользователь" : name) ||
                 (!user.isEmpty && jStr(r.obj["tg_username"]) != tgUsername) {
@@ -130,6 +148,7 @@ final class SiteSession: ObservableObject {
         } catch {
             guard ticket == revision else { return }
             loaded = true
+            sessionNote = nil
             issue = failure(stage, error)
         }
     }
@@ -185,9 +204,14 @@ final class SiteSession: ObservableObject {
         }
     }
 
+    private var verifying = false
     @discardableResult
     func checkToken(_ token: String) async -> Bool {
+        guard !verifying, loginToken == token else { return false }
+        verifying = true
+        defer { verifying = false }
         guard let r = try? await api.json("/api/auth/verify/\(token)") else { return false }
+        guard loginToken == token else { return false }
         switch jStr(r.obj["status"]) {
         case "ok", "linked":
             api.saveCookies()
@@ -222,6 +246,8 @@ final class SiteSession: ObservableObject {
         revision += 1
         forget()
         issue = nil
+        checking = false
+        sessionNote = "Вы вышли из аккаунта"
         api.clearCookies()
         user = [:]
         balance = 0

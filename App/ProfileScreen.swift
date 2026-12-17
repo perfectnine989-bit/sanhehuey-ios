@@ -29,9 +29,15 @@ struct ProfileScreen: View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 16) {
                 identity
-                if let issue = site.issue {
+                if site.checking {
+                    ProgressView("Проверяю профиль…").font(Theme.body(13))
+                } else if let issue = site.issue {
                     Text(issue + " · Потяни вниз для повтора")
                         .font(Theme.body(13)).foregroundColor(Theme.muted)
+                        .multilineTextAlignment(.center)
+                }
+                if !site.checking, let note = site.sessionNote {
+                    Text(note).font(Theme.body(13)).foregroundColor(Theme.muted)
                         .multilineTextAlignment(.center)
                 }
                 if site.isLoggedIn { accountCard }
@@ -65,6 +71,9 @@ struct ProfileScreen: View {
             .padding(.horizontal, 20)
             .padding(.top, 14)
             .padding(.bottom, 20)
+        }
+        .task {
+            if !site.loaded && !site.checking { await site.refresh() }
         }
         .refreshable { await site.refresh() }
     }
@@ -105,6 +114,10 @@ struct ProfileScreen: View {
                 Text(saved).font(Theme.hero(28)).foregroundStyle(Theme.goldGradient)
                 Text("Сохранённый профиль").font(Theme.body(13)).foregroundColor(Theme.muted)
                 if site.issue != nil { LoginButton().padding(.horizontal, 12) }
+            } else if site.checking || !site.loaded {
+                EmptyView()
+            } else if site.issue != nil {
+                Button("Повторить загрузку") { Task { await site.refresh() } }
             } else {
                 VStack(spacing: 6) {
                     Text("BossTriad")
