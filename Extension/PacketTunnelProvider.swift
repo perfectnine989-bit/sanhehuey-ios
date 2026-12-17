@@ -71,7 +71,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             }
             config = SingConfig.buildDirect(strategy: strategy, customArgs: customArgs, warp: warp)
         } else {
-            // CDN is primary; Reality is the only fallback when CDN credentials are absent.
+            // CDN first. Only use a complete, provisioned backup.
             let useCDN = !Credentials.cdnUUID.isEmpty && !Credentials.cdnServer.isEmpty
             guard useCDN || (!Credentials.realityUUID.isEmpty && !Credentials.realityServer.isEmpty) else {
                 throw NSError(domain: "Sanhehuey", code: 2,
@@ -81,7 +81,11 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             let serverIP = ServerResolver.resolve(host)
             let label = useCDN ? "cdn" : "reality"
             NSLog("[Sanhehuey] \(label) \(host) -> \(serverIP)")
-            config = SingConfig.build(mode: mode, server: serverIP, cdn: useCDN)
+            let backupReady = useCDN && !Credentials.realityUUID.isEmpty &&
+                !Credentials.realityServer.isEmpty && !Credentials.realityPublicKey.isEmpty &&
+                !Credentials.realitySNI.isEmpty
+            config = SingConfig.build(mode: mode, server: serverIP, cdn: useCDN,
+                                      backup: backupReady ? Credentials.realityServer : nil)
         }
         let service = LibboxNewService(config, platform, &error)
         if let error { throw error }
@@ -90,6 +94,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         try service.start()
         self.service = service
+        if mode != .direct { service.startRouteChecks() }
     }
 
     override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
@@ -107,6 +112,13 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)?) {
+        let command = String(decoding: messageData, as: UTF8.self)
+        if command == "health" || command == "recheck" {
+            if command == "recheck" { service?.checkRouteNow() }
+            let state: String = service?.routeStatus() ?? ""
+            completionHandler?(Data(state.utf8))
+            return
+        }
         completionHandler?(messageData)
     }
 }

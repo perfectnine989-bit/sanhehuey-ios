@@ -295,10 +295,28 @@ actor SiteRoutes {
         return best
     }
 
+    func tunnelReady() {
+        reset()
+        preferTunnelUntil = Date().addingTimeInterval(45)
+    }
+
+    private var preferTunnelUntil = Date.distantPast
+
     func warmUp() async { _ = await choose() }
 
     func send(_ request: URLRequest, fallback: URLSession) async throws -> (Data, URLResponse) {
         try Task.checkCancellation()
+        if preferTunnelUntil > Date(), request.httpMethod == "GET",
+           request.url?.host == Self.host, ["/api/me", "/api/balance", "/api/telegram/avatar"].contains(request.url?.path ?? "") {
+            var native = request
+            native.timeoutInterval = 5
+            let session = URLSession(configuration: fallback.configuration)
+            defer { session.finishTasksAndInvalidate() }
+            if let result = try? await session.data(for: native),
+               let status = (result.1 as? HTTPURLResponse)?.statusCode, status < 500 { return result }
+            try Task.checkCancellation()
+            preferTunnelUntil = .distantPast
+        }
         do { return try await performOnce(request, fallback: fallback) }
         catch {
             let e = error as NSError

@@ -50,8 +50,8 @@ struct ProfileScreen: View {
                 }
 
                 infoCard(title: "СОЕДИНЕНИЕ", rows: [
-                    ("Протокол", vpn.mode == .direct ? "Без сервера" : EntryStore.current.protocolName),
-                    ("Маскировка", vpn.mode == .direct ? "Обход DPI на телефоне" : EntryStore.current.masking),
+                    ("Протокол", vpn.mode == .direct ? "Без сервера" : (vpn.routeState == "backup" ? ServerEntry.reality.protocolName : EntryStore.current.protocolName)),
+                    ("Маскировка", vpn.mode == .direct ? "Обход DPI на телефоне" : (vpn.routeState == "backup" ? ServerEntry.reality.masking : EntryStore.current.masking)),
                     ("Режим", vpn.mode.title),
                     ("Статус", vpn.statusText)
                 ])

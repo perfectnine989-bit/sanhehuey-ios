@@ -22,6 +22,13 @@ struct SanhehueyApp: App {
                     guard scenePhase == .active, vpn.mode != .direct else { return }
                     Task { await site.refresh(networkChanged: true) }
                 }
+                .onChange(of: vpn.routeState) { _, value in
+                    guard vpn.mode != .direct, value.hasPrefix("cdn-") || value == "backup" else { return }
+                    Task {
+                        await SiteRoutes.shared.tunnelReady()
+                        await site.refresh(networkChanged: true)
+                    }
+                }
                 .onChange(of: vpn.status) { _, value in
                     if value == .connected && vpn.mode != .direct { Task { await site.refresh(networkChanged: true) } }
                 }

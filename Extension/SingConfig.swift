@@ -189,8 +189,30 @@ enum SingConfig {
         ]
     }
 
+    private static func realityOutbound(tag: String, server: String) -> [String: Any] {
+            return [
+                "type": "vless",
+                "tag": tag,
+                "server": server,
+                "server_port": Credentials.realityPort,
+                "uuid": Credentials.realityUUID,
+                "flow": "xtls-rprx-vision",
+                "packet_encoding": "xudp",
+                "tls": [
+                    "enabled": true,
+                    "server_name": Credentials.realitySNI,
+                    "utls": ["enabled": true, "fingerprint": "chrome"],
+                    "reality": [
+                        "enabled": true,
+                        "public_key": Credentials.realityPublicKey,
+                        "short_id": Credentials.realityShortID
+                    ]
+                ]
+            ]
+    }
+
     /// `server` — уже готовый IPv4-адрес сервера (см. ServerResolver), чтобы запуск не зависел от DNS.
-    static func build(mode: RouteMode, server: String, cdn: Bool) -> String {
+    static func build(mode: RouteMode, server: String, cdn: Bool, backup: String? = nil) -> String {
         var dnsRules: [[String: Any]] = []
         var routeRules: [[String: Any]] = [
             ["action": "sniff"],
@@ -226,43 +248,21 @@ enum SingConfig {
         let direct: [String: Any] = ["type": "direct", "tag": "direct"]
         let outbounds: [[String: Any]]
         if cdn {
-            // Вход через CDN: несколько адресов Cloudflare, группа "proxy" выбирает самый быстрый рабочий
+            // Проверку выходов выполняет расширение внутри Libbox.
             let nodes = SiteAndTunnelNodes.cloudflareNodes(primary: server)
-            let cdnTags: [String] = nodes.indices.map { "cdn-\($0)" }
-            let cdnGroup: [String: Any] = [
-                "type": "urltest",
-                "tag": "proxy",
-                "outbounds": cdnTags,
-                "url": "https://www.gstatic.com/generate_204",
-                "interval": "3m",
-                "tolerance": 100,
-                "idle_timeout": "30m",
-                "interrupt_exist_connections": false
+            var exits = nodes.indices.map { cdnOutbound(tag: "cdn-\($0)", address: nodes[$0]) }
+            var tags = nodes.indices.map { "cdn-\($0)" }
+            if let backup {
+                exits.append(realityOutbound(tag: "backup", server: backup))
+                tags.append("backup")
+            }
+            let selector: [String: Any] = [
+                "type": "selector", "tag": "proxy", "outbounds": tags,
+                "default": tags[0], "interrupt_exist_connections": true
             ]
-            let cdnOutbounds: [[String: Any]] = nodes.indices.map { cdnOutbound(tag: "cdn-\($0)", address: nodes[$0]) }
-            outbounds = [cdnGroup] + cdnOutbounds + [direct]
+            outbounds = [selector] + exits + [direct]
         } else {
-            // Вход через VLESS Reality: один TCP-выход с тем же именем "proxy"
-            let vless: [String: Any] = [
-                "type": "vless",
-                "tag": "proxy",
-                "server": server,
-                "server_port": Credentials.realityPort,
-                "uuid": Credentials.realityUUID,
-                "flow": "xtls-rprx-vision",
-                "packet_encoding": "xudp",
-                "tls": [
-                    "enabled": true,
-                    "server_name": Credentials.realitySNI,
-                    "utls": ["enabled": true, "fingerprint": "chrome"],
-                    "reality": [
-                        "enabled": true,
-                        "public_key": Credentials.realityPublicKey,
-                        "short_id": Credentials.realityShortID
-                    ]
-                ]
-            ]
-            outbounds = [vless, direct]
+            outbounds = [realityOutbound(tag: "proxy", server: server), direct]
         }
 
         let config: [String: Any] = [

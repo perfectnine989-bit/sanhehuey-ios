@@ -69,37 +69,49 @@ final class StatsStore: ObservableObject {
 
 // MARK: - Пинг через туннель
 
-final class PingProbe: NSObject, URLSessionTaskDelegate {
-    private var completion: ((Int?) -> Void)?
-    private lazy var session: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 4
-        return URLSession(configuration: config, delegate: self, delegateQueue: nil)
-    }()
+@MainActor
+final class PingProbe {
+    private var running: Task<Void, Never>?
+    func stop() { running?.cancel(); running = nil }
 
     func measure(_ done: @escaping (Int?) -> Void) {
-        completion = done
-        var request = URLRequest(url: URL(string: "https://www.gstatic.com/generate_204")!)
-        request.httpMethod = "HEAD"
-        session.dataTask(with: request) { [weak self] _, _, error in
-            if error != nil { self?.finish(nil) }
-        }.resume()
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
-        if let m = metrics.transactionMetrics.last,
-           let start = m.requestStartDate,
-           let response = m.responseStartDate {
-            finish(Int(response.timeIntervalSince(start) * 1000))
-        } else {
-            finish(nil)
+        guard running == nil else { return }
+        running = Task {
+            let time = await Self.test()
+            guard !Task.isCancelled else { return }
+            self.running = nil
+            done(time)
         }
     }
 
-    private func finish(_ ms: Int?) {
-        let callback = completion
-        completion = nil
-        DispatchQueue.main.async { callback?(ms) }
+    private static func test() async -> Int? {
+        await withTaskGroup(of: Int?.self) { group in
+            for (index, address) in ["https://www.gstatic.com/generate_204", "https://www.apple.com/library/test/success.html"].enumerated() {
+                group.addTask {
+                    if index == 1 { try? await Task.sleep(nanoseconds: 850_000_000) }
+                    guard !Task.isCancelled, let url = URL(string: address) else { return nil }
+                    let config = URLSessionConfiguration.ephemeral
+                    config.timeoutIntervalForResource = 3
+                    config.httpCookieStorage = nil
+                    config.urlCache = nil
+                    let session = URLSession(configuration: config)
+                    defer { session.invalidateAndCancel() }
+                    let start = ProcessInfo.processInfo.systemUptime
+                    guard let (data, response) = try? await session.data(from: url),
+                          let http = response as? HTTPURLResponse, http.url?.host == url.host else { return nil }
+                    if index == 0 {
+                        guard http.statusCode == 204 && data.isEmpty else { return nil }
+                    } else {
+                        guard http.statusCode == 200, String(decoding: data, as: UTF8.self).lowercased().contains("<title>success</title>") else { return nil }
+                    }
+                    return max(1, Int((ProcessInfo.processInfo.systemUptime - start) * 1000))
+                }
+            }
+            for await result in group {
+                if let result { group.cancelAll(); return result }
+            }
+            return nil
+        }
     }
 }
 
@@ -115,6 +127,7 @@ final class TrafficMonitor: ObservableObject {
     private var last: (rx: UInt32, tx: UInt32, time: Date)?
     private var ticks = 0
     private let probe = PingProbe()
+    var onCheck: ((Int?) -> Void)?
 
     func start() {
         stop()
@@ -128,6 +141,7 @@ final class TrafficMonitor: ObservableObject {
     }
 
     func stop() {
+        probe.stop()
         timer?.invalidate()
         timer = nil
         last = nil
@@ -153,7 +167,8 @@ final class TrafficMonitor: ObservableObject {
         }
         if ticks % 5 == 0 {
             probe.measure { [weak self] ms in
-                Task { @MainActor in self?.pingMs = ms }
+                self?.pingMs = ms
+                self?.onCheck?(ms)
             }
         }
         ticks += 1

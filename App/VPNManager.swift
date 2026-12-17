@@ -16,6 +16,30 @@ final class VPNManager: ObservableObject {
     }
 
     let traffic = TrafficMonitor()
+    @Published private(set) var routeState = ""
+    @Published private var verified = false
+    private var missed = 0
+    private var lastRetry = Date.distantPast
+    private var generation = 0
+
+    private func checked(_ result: Int?) {
+        guard status == .connected, mode != .direct else { return }
+        missed = result == nil ? missed + 1 : 0
+        if result != nil { verified = true }
+        if missed >= 2 { verified = false }
+        let retry = missed >= 2 && Date().timeIntervalSince(lastRetry) >= 18
+        if retry { lastRetry = Date() }
+        guard let session = manager?.connection as? NETunnelProviderSession else { return }
+        let ticket = generation
+        try? session.sendProviderMessage(Data((retry ? "recheck" : "health").utf8)) { [weak self] data in
+            guard let data else { return }
+            let value = String(decoding: data, as: UTF8.self)
+            Task { @MainActor in
+                guard let self, self.generation == ticket, self.status == .connected else { return }
+                self.routeState = value
+            }
+        }
+    }
 
     /// Стратегия для режима «Без сервера», которую сейчас пробует подбор (nil — сохранённая для текущей сети).
     var strategyOverride: DPIStrategy?
@@ -43,6 +67,7 @@ final class VPNManager: ObservableObject {
                 self.apply(conn.status, conn.connectedDate, silent: false)
             }
 
+        traffic.onCheck = { [weak self] value in self?.checked(value) }
         Task { await refresh() }
     }
 
@@ -50,7 +75,11 @@ final class VPNManager: ObservableObject {
 
     var statusText: String {
         switch status {
-        case .connected: return mode == .direct ? "Обход включён" : "Защищено"
+        case .connected:
+            if mode == .direct { return "Обход включён" }
+            if verified { return "Защищено" }
+            if routeState == "unavailable" { return "Нет связи · повтор" }
+            return missed >= 2 ? "Проверяю сеть…" : "Проверяю связь…"
         case .connecting, .reasserting: return "Подключение…"
         case .disconnecting: return "Отключение…"
         default: return "Не подключено"
@@ -59,6 +88,13 @@ final class VPNManager: ObservableObject {
 
     private func apply(_ newStatus: NEVPNStatus, _ date: Date?, silent: Bool) {
         let previous = status
+        if previous != newStatus {
+            generation += 1
+            verified = false
+            missed = 0
+            routeState = ""
+            lastRetry = .distantPast
+        }
         status = newStatus
         connectedDate = date
 

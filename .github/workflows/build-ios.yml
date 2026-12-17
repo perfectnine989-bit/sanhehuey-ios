@@ -19,17 +19,21 @@ jobs:
         with:
           go-version: '1.24'
 
+      - name: Test route policy
+        run: go test -race RouteHealth/policy.go RouteHealth/policy_test.go
+
       - name: Cache Libbox
         id: libbox-cache
         uses: actions/cache@v4
         with:
           path: Frameworks/Libbox.xcframework
-          key: libbox-${{ env.SINGBOX_TAG }}-ios-v1
+          key: libbox-${{ env.SINGBOX_TAG }}-ios-health-${{ hashFiles('RouteHealth/*.go') }}
 
       - name: Build Libbox (sing-box core)
         if: steps.libbox-cache.outputs.cache-hit != 'true'
         run: |
           git clone --depth 1 --branch "$SINGBOX_TAG" https://github.com/SagerNet/sing-box sing-box-src
+          cp RouteHealth/*.go sing-box-src/experimental/libbox/
           cd sing-box-src
           go install -v github.com/sagernet/gomobile/cmd/gomobile@v0.1.8
           go install -v github.com/sagernet/gomobile/cmd/gobind@v0.1.8
