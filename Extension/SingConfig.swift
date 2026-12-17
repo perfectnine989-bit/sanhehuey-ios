@@ -165,26 +165,6 @@ enum SingConfig {
 
     // MARK: - CDN (Cloudflare)
 
-    /// Диапазоны Cloudflare: (первый адрес, размер).
-    private static let cloudflareRanges: [(base: UInt32, size: UInt32)] = [
-        (0xBC72_6000, 4096),    // 188.114.96.0/20
-        (0xA29E_0000, 131072),  // 162.158.0.0/15
-        (0xAC40_0000, 524288),  // 172.64.0.0/13
-        (0x6810_0000, 524288)   // 104.16.0.0/13
-    ]
-
-    /// Основной адрес (домен, уже превращённый в IP) и несколько случайных адресов Cloudflare.
-    /// sing-box сам проверяет их и держится самого быстрого рабочего.
-    static func cloudflareNodes(primary: String, extra: Int = 7) -> [String] {
-        var nodes = [primary]
-        for i in 0..<extra {
-            let range = cloudflareRanges[i % cloudflareRanges.count]
-            let ip = range.base + UInt32.random(in: 1..<(range.size - 1))
-            nodes.append("\(ip >> 24).\((ip >> 16) & 255).\((ip >> 8) & 255).\(ip & 255)")
-        }
-        return nodes
-    }
-
     private static func cdnOutbound(tag: String, address: String) -> [String: Any] {
         let tls: [String: Any] = [
             "enabled": true,
@@ -247,7 +227,7 @@ enum SingConfig {
         let outbounds: [[String: Any]]
         if cdn {
             // Вход через CDN: несколько адресов Cloudflare, группа "proxy" выбирает самый быстрый рабочий
-            let nodes = cloudflareNodes(primary: server)
+            let nodes = SiteAndTunnelNodes.cloudflareNodes(primary: server)
             let cdnTags: [String] = nodes.indices.map { "cdn-\($0)" }
             let cdnGroup: [String: Any] = [
                 "type": "urltest",

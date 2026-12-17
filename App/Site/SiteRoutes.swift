@@ -143,6 +143,7 @@ actor SiteRoutes {
 
     private func reset() {
         epoch += 1
+        pending?.cancel()
         pending = nil
         selected = nil
     }
@@ -210,16 +211,17 @@ actor SiteRoutes {
 
     private static func race(_ candidates: [String?]) async -> SiteRoute? {
         await withTaskGroup(of: SiteRoute?.self) { group in
-            for ip in candidates.prefix(5) {
+            for ip in candidates.prefix(8) {
                 group.addTask {
                     guard let route = try? await SiteRoute(ip: ip) else { return nil }
-                    var probe = URLRequest(url: URL(string: "https://\(host)/")!,
+                    var probe = URLRequest(url: URL(string: "https://\(host)/api/me")!,
                                            cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3)
-                    probe.httpMethod = "HEAD"
+                    probe.httpMethod = "GET"
                     probe.httpShouldHandleCookies = false
-                    guard let (_, raw) = try? await route.perform(probe), let http = raw as? HTTPURLResponse,
+                    guard let (body, raw) = try? await route.perform(probe), let http = raw as? HTTPURLResponse,
                           http.url?.host == host, http.url?.scheme == "https",
-                          (200..<400).contains(http.statusCode) || http.statusCode == 405 else { return nil }
+                          http.statusCode == 200, body.count <= 262144,
+                          (try? JSONSerialization.jsonObject(with: body)) is [String: Any] else { return nil }
                     return route
                 }
             }
@@ -232,12 +234,23 @@ actor SiteRoutes {
 
     private func choose() async -> SiteRoute? {
         if let selected, until > Date() { return selected }
-        if let pending { return await pending.value }
+        if let pending {
+            let version = epoch
+            let result = await pending.value
+            return version == epoch ? result : nil
+        }
         let version = epoch
         let job = Task.detached { () -> SiteRoute? in
-            let ips = await Self.addresses()
-            if let best = await Self.race([nil] + ips.map { Optional($0) }) { return best }
-            let extra = await Self.alternate().filter { !ips.contains($0) }
+            // Race the native route and seven independent CDN routes even when DNS is unavailable.
+            let nodes = SiteAndTunnelNodes.cloudflareNodes(primary: Self.host)
+            let first: [String?] = [nil] + nodes.dropFirst().map { Optional($0) }
+            if let best = await Self.race(first) { return best }
+            guard !Task.isCancelled else { return nil }
+            async let system = Self.addresses()
+            async let alternate = Self.alternate()
+            let addresses = await (system, alternate)
+            var seen = Set(nodes)
+            let extra = (addresses.0 + addresses.1).filter { seen.insert($0).inserted }
             return await Self.race(extra.map { Optional($0) })
         }
         pending = job
@@ -247,7 +260,7 @@ actor SiteRoutes {
             selected = best
             until = Date().addingTimeInterval(60)
         }
-        return best
+        return version == epoch ? best : nil
     }
 
     func warmUp() async { _ = await choose() }
