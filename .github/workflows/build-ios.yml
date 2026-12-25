@@ -40,6 +40,9 @@ jobs:
           git -C AWG fetch --depth 1 https://github.com/amnezia-vpn/amneziawg-apple.git 7c170fde0c697adac3a12dfe8f6ebdddcd61f7c2
           git -C AWG checkout --detach FETCH_HEAD
           cd AWG/Sources/WireGuardKitGo
+          # Only the AWG bridge and its Darwin clock patch are needed.
+          # The separate Xray HTTP/2 patch targets a different Go tree.
+          sed -i '' -e 's/cat goruntime-\*.diff/cat goruntime-boottime-over-monotonic.diff/' -e 's/-buildmode c-archive$/-buildmode c-archive api-apple.go/' Makefile
           make ARCHS=arm64 PLATFORM_NAME=iphoneos CC=clang DEPLOYMENT_TARGET_CLANG_FLAG_NAME=miphoneos-version-min DEPLOYMENT_TARGET_CLANG_ENV_NAME=IPHONEOS_DEPLOYMENT_TARGET IPHONEOS_DEPLOYMENT_TARGET=17.0
           cd ../../..
           cp AWG/Sources/Shared/Model/{String+ArrayConversion,TunnelConfiguration+WgQuickConfig}.swift AWG/Sources/WireGuardKit/
