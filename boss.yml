@@ -1,5 +1,8 @@
 name: Sanhehuey
 packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation.git
+    exactVersion: "0.9.20"
   AWG:
     path: AWG
 options:
@@ -9,8 +12,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "1.0.1"
+    CURRENT_PROJECT_VERSION: "2"
     ENABLE_BITCODE: NO
     LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/AWG/Sources/WireGuardKitGo/out"
     OTHER_LDFLAGS: ["$(inherited)", "-lresolv", "-lwg-go"]
@@ -48,6 +51,7 @@ targets:
     dependencies:
       - package: AWG
         product: WireGuardKit
+      - package: ZIPFoundation
       - target: SanhehueyTunnel
         embed: true
   SanhehueyTunnel:

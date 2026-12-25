@@ -56,7 +56,14 @@ final class VPNManager: ObservableObject {
         do {
             let file = try FileHandle(forReadingFrom: url)
             defer { try? file.close() }
-            let boss = try Boss(data: file.read(upToCount: 65537) ?? Data())
+            put(try file.read(upToCount: 4194305) ?? Data())
+        } catch { errorText = "Не удалось открыть файл. Сохрани его в «На iPhone» и повтори." }
+    }
+
+    func put(_ data: Data) {
+        guard canEdit else { return }
+        do {
+            let boss = try BossImport.parse(data)
             try boss.save()
             ready = true
             errorText = nil

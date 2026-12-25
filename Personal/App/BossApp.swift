@@ -21,7 +21,7 @@ struct BossView: View {
     private var palette: Palette { .forStatus(vpn.status) }
     private var state: String {
         if vpn.busy { return "Подготовка" }
-        if !vpn.ready { return "Выбери Boss.conf" }
+        if !vpn.ready { return "Добавь профиль Boss" }
         switch vpn.status {
         case .connected: return "Подключено"
         case .reasserting: return "Восстанавливаем связь"
@@ -38,7 +38,7 @@ struct BossView: View {
                 Text("B O S S   /   П О Л Ь Ш А").font(.caption2.weight(.medium)).foregroundStyle(Theme.goldLight)
                 Spacer(minLength: 0)
                 PowerButton(palette: palette).disabled(vpn.busy)
-                    .accessibilityLabel(!vpn.ready ? "Импортировать Boss.conf" : vpn.status == .connected ? "Отключить" : "Подключить")
+                    .accessibilityLabel(!vpn.ready ? "Импортировать Boss" : vpn.status == .connected ? "Отключить" : "Подключить")
                 Text(state).font(Theme.title(21)).foregroundStyle(palette.light)
                 if vpn.status == .connected, let since = vpn.connectedDate {
                     Text(since, style: .timer).monospacedDigit().foregroundStyle(Theme.goldLight)
@@ -55,15 +55,22 @@ struct BossView: View {
                         .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
                     if vpn.canEdit {
                         Divider()
-                        Button(vpn.ready ? "Заменить Boss.conf" : "Импортировать Boss.conf") { vpn.importing = true }
-                            .foregroundStyle(Theme.goldLight)
+                        HStack(spacing: 16) {
+                            Button(vpn.ready ? "Заменить файл" : "Выбрать файл") { vpn.importing = true }
+                                .buttonStyle(.bordered).tint(Theme.goldLight)
+                            PasteButton(payloadType: String.self) { values in
+                                if let text = values.first { vpn.put(Data(text.utf8)) }
+                            }.tint(Theme.goldLight)
+                        }
+                        Text("Файл Boss без расширения, ZIP из AmneziaWG или текст [Interface]")
+                            .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
                 }
                 .padding(18).liquidGlass(RoundedRectangle(cornerRadius: 26), tint: .black.opacity(0.35))
             }
             .foregroundStyle(Theme.text).padding(.horizontal, 22).padding(.vertical, 16)
         }
-        .fileImporter(isPresented: $vpn.importing, allowedContentTypes: [.data]) { result in
+        .fileImporter(isPresented: $vpn.importing, allowedContentTypes: [.item, .data, .plainText, .zip]) { result in
             switch result {
             case .success(let url): vpn.put(url)
             case .failure(let error): vpn.errorText = error.localizedDescription

@@ -6,7 +6,7 @@ enum BossError: LocalizedError {
     case file, store, routes, profile, startup
     var errorDescription: String? {
         switch self {
-        case .file: return "Выбери исходный файл Boss.conf для польского сервера с одним узлом AmneziaWG."
+        case .file: return "Проверь конфигурацию AmneziaWG. Нужен один узел 31.59.74.116:30015 с маршрутом 0.0.0.0/0."
         case .store: return "Связка ключей недоступна. Разблокируй iPhone и повтори."
         case .routes: return "Не удалось загрузить список сетей России."
         case .profile: return "Открой SanHeHuey и подключи Boss из приложения."
