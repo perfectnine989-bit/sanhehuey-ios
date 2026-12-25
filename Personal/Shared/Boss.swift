@@ -34,6 +34,13 @@ struct Boss: Codable {
               c.peers[0].endpoint?.stringRepresentation == "31.59.74.116:30015",
               c.peers[0].allowedIPs.contains(where: { $0.stringRepresentation == "0.0.0.0/0" })
         else { throw BossError.file }
+        // Keep both default routes even with an IPv4-only export. Without
+        // a native tunnel IPv6 address, foreign IPv6 must not escape via LTE.
+        if !c.interface.addresses.contains(where: { $0.stringRepresentation.contains(":") }),
+           let local = IPAddressRange(from: "fd36:ab07:4f81::2/128") {
+            c.interface.addresses.append(local)
+        }
+        c.peers[0].allowedIPs = ["0.0.0.0/0", "::/0"].compactMap { IPAddressRange(from: $0) }
         c.interface.mtu = 1280
         return c
     }

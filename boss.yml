@@ -23,7 +23,6 @@ targets:
       - Personal/Shared
       - App/Theme.swift
       - App/Glass.swift
-      - App/PowerButton.swift
       - App/SceneBackground.swift
       - App/Assets.xcassets
       - path: App

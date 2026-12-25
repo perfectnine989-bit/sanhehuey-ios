@@ -10,12 +10,14 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Validate bundled IP routes and offline sources
+        run: python3 Personal/check.py
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26'
@@ -80,6 +82,9 @@ jobs:
           ldid -SApp/App.entitlements Payload/Sanhehuey.app/Sanhehuey
           ldid -SExtension/Extension.entitlements Payload/Sanhehuey.app/PlugIns/SanhehueyTunnel.appex/SanhehueyTunnel
           ls Payload/Sanhehuey.app/PlugIns
+          test -s Payload/Sanhehuey.app/PlugIns/SanhehueyTunnel.appex/ru.txt
+          cmp Personal/Routes/ru.txt Payload/Sanhehuey.app/PlugIns/SanhehueyTunnel.appex/ru.txt
+          test -z "$(find Payload -iname '*.conf' -o -iname '*libbox*')"
           zip -qry Sanhehuey-Boss.ipa Payload
           ls -la Sanhehuey-Boss.ipa
 
