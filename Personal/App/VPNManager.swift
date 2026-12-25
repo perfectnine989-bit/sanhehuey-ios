@@ -30,7 +30,34 @@ final class VPNManager: ObservableObject {
         return (Bundle.main.bundleIdentifier ?? "") + ".tunnel"
     }
 
+    private var documents: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
+    private let guide = "SanHeHuey-README.txt"
+
+    func readFolder() {
+        do {
+            let entries = try FileManager.default.contentsOfDirectory(at: documents,
+                includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles])
+            let candidates = try entries.filter { url in
+                guard url.lastPathComponent != guide else { return false }
+                let props = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                return props.isRegularFile == true && props.isSymbolicLink != true
+            }
+            guard !candidates.isEmpty else {
+                errorText = "Файл не найден. В «Файлах» скопируй Boss или ZIP прямо в «На iPhone → SanHeHuey», без вложенной папки."
+                return
+            }
+            guard candidates.count == 1 else {
+                errorText = "Оставь в папке SanHeHuey только один файл профиля или ZIP. Инструкцию README можно оставить."
+                return
+            }
+            put(candidates[0])
+        } catch { errorText = "Не удалось прочитать папку SanHeHuey." }
+    }
+
     func load() async {
+        let note = documents.appendingPathComponent(guide)
+        try? Data("Скопируй сюда один профиль Boss или ZIP из AmneziaWG. После импорта удали копию из этой папки.".utf8)
+            .write(to: note, options: .withoutOverwriting)
         defer { busy = false }
         do {
             ready = try Boss.read() != nil
@@ -50,7 +77,7 @@ final class VPNManager: ObservableObject {
     func refresh() { status = manager?.connection.status ?? .disconnected }
 
     func put(_ url: URL) {
-        guard canEdit else { return }
+        guard canEdit else { errorText = "Отключи VPN перед импортом."; return }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         do {
@@ -66,7 +93,7 @@ final class VPNManager: ObservableObject {
             let boss = try BossImport.parse(data)
             try boss.save()
             ready = true
-            errorText = nil
+            errorText = "Профиль Boss сохранён. Если копировал файл в папку SanHeHuey, удали оттуда копию. Теперь нажми кнопку подключения."
         } catch { errorText = (error as? BossError ?? .file).localizedDescription }
     }
 

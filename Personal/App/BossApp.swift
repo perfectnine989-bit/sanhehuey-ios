@@ -18,6 +18,7 @@ struct BossApp: App {
 
 struct BossView: View {
     @EnvironmentObject var vpn: VPNManager
+    @State private var incoming: URL?
     private var palette: Palette { .forStatus(vpn.status) }
     private var state: String {
         if vpn.busy { return "Подготовка" }
@@ -62,7 +63,9 @@ struct BossView: View {
                                 if let text = values.first { vpn.put(Data(text.utf8)) }
                             }.tint(Theme.goldLight)
                         }
-                        Text("Файл Boss без расширения, ZIP из AmneziaWG или текст [Interface]")
+                        Button("Загрузить из папки SanHeHuey") { vpn.readFolder() }
+                            .foregroundStyle(Theme.goldLight)
+                        Text("1.0.2 · Скопируй один файл Boss или ZIP в «На iPhone → SanHeHuey»")
                             .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
                 }
@@ -70,14 +73,48 @@ struct BossView: View {
             }
             .foregroundStyle(Theme.text).padding(.horizontal, 22).padding(.vertical, 16)
         }
-        .fileImporter(isPresented: $vpn.importing, allowedContentTypes: [.item, .data, .plainText, .zip]) { result in
-            switch result {
-            case .success(let url): vpn.put(url)
-            case .failure(let error): vpn.errorText = error.localizedDescription
+        .sheet(isPresented: $vpn.importing) {
+            BossPicker { url in
+                vpn.importing = false
+                if let url { vpn.put(url) }
             }
+        }
+        .onOpenURL { url in
+            if url.isFileURL { incoming = url }
+        }
+        .alert("Импортировать Boss?", isPresented: Binding(
+            get: { incoming != nil && !vpn.busy && vpn.errorText == nil },
+            set: { if !$0 { incoming = nil } }
+        ), presenting: incoming) { url in
+            Button("Импортировать") { vpn.put(url) }
+            Button("Отмена", role: .cancel) {}
+        } message: { _ in
+            Text("При успешной проверке файл заменит текущий профиль. Используй только собственный экспорт.")
         }
         .alert("SanHeHuey", isPresented: Binding(get: { vpn.errorText != nil }, set: { if !$0 { vpn.errorText = nil } })) {
             Button("Закрыть") { vpn.errorText = nil }
         } message: { Text(vpn.errorText ?? "") }
+    }
+}
+
+
+private struct BossPicker: UIViewControllerRepresentable {
+    let finish: (URL?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(finish) }
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data, .zip, .plainText], asCopy: true)
+        picker.delegate = context.coordinator
+        return picker
+    }
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let finish: (URL?) -> Void
+        init(_ finish: @escaping (URL?) -> Void) { self.finish = finish }
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            finish(urls.first)
+        }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finish(nil) }
     }
 }

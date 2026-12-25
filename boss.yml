@@ -12,8 +12,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.0.1"
-    CURRENT_PROJECT_VERSION: "2"
+    MARKETING_VERSION: "1.0.2"
+    CURRENT_PROJECT_VERSION: "3"
     ENABLE_BITCODE: NO
     LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/AWG/Sources/WireGuardKitGo/out"
     OTHER_LDFLAGS: ["$(inherited)", "-lresolv", "-lwg-go"]
@@ -38,7 +38,16 @@ targets:
     info:
       path: App/Info.plist
       properties:
+        CFBundleShortVersionString: "1.0.2"
+        CFBundleVersion: "3"
         CFBundleDisplayName: SanHeHuey
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Boss
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.data, public.text, public.zip-archive, public.plain-text]
         UILaunchScreen: {}
         UIUserInterfaceStyle: Dark
         UIRequiresFullScreen: true
@@ -69,6 +78,8 @@ targets:
     info:
       path: Extension/Info.plist
       properties:
+        CFBundleShortVersionString: "1.0.2"
+        CFBundleVersion: "3"
         CFBundleDisplayName: SanHeHuey Tunnel
         NSExtension:
           NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
