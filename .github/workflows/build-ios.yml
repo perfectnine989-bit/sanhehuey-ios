@@ -6,11 +6,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: boss-${{ github.ref }}
+  group: boss-latest-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +26,7 @@ jobs:
         run: |
           XC=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
           echo "Using $XC"
+          test -d "$XC"
           sudo xcode-select -s "$XC"
           xcodebuild -version
 
@@ -90,7 +91,7 @@ jobs:
           test -z "$(find Payload -iname '*.conf' -o -iname '*libbox*')"
           for binary in Payload/Sanhehuey.app/Sanhehuey Payload/Sanhehuey.app/PlugIns/SanhehueyTunnel.appex/SanhehueyTunnel; do
             ldid -e "$binary" | grep -q 'packet-tunnel-provider'
-            lipo -verify_arch arm64 "$binary"
+            lipo "$binary" -verify_arch arm64
           done
           zip -qry Sanhehuey-Boss.ipa Payload
           unzip -tq Sanhehuey-Boss.ipa
