@@ -88,8 +88,13 @@ jobs:
           test -s Payload/Sanhehuey.app/PlugIns/SanhehueyTunnel.appex/ru.txt
           cmp Personal/Routes/ru.txt Payload/Sanhehuey.app/PlugIns/SanhehueyTunnel.appex/ru.txt
           test -z "$(find Payload -iname '*.conf' -o -iname '*libbox*')"
+          for binary in Payload/Sanhehuey.app/Sanhehuey Payload/Sanhehuey.app/PlugIns/SanhehueyTunnel.appex/SanhehueyTunnel; do
+            ldid -e "$binary" | grep -q 'packet-tunnel-provider'
+            lipo -verify_arch arm64 "$binary"
+          done
           zip -qry Sanhehuey-Boss.ipa Payload
-          ls -la Sanhehuey-Boss.ipa
+          unzip -tq Sanhehuey-Boss.ipa
+          shasum -a 256 Sanhehuey-Boss.ipa
 
       - uses: actions/upload-artifact@v4
         with:
