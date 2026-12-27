@@ -91,7 +91,10 @@ final class PingProbe {
                     if index == 1 { try? await Task.sleep(nanoseconds: 850_000_000) }
                     guard !Task.isCancelled, let url = URL(string: address) else { return nil }
                     let config = URLSessionConfiguration.ephemeral
-                    config.timeoutIntervalForResource = 3
+                    config.allowsCellularAccess = true
+                    config.allowsExpensiveNetworkAccess = true
+                    config.allowsConstrainedNetworkAccess = true
+                    config.timeoutIntervalForResource = 6
                     config.httpCookieStorage = nil
                     config.urlCache = nil
                     let session = URLSession(configuration: config)
@@ -209,3 +212,4 @@ final class TrafficMonitor: ObservableObject {
         return nil
     }
 }
+
