@@ -20,8 +20,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         let warpEndpoint = (protocolConfiguration as? NETunnelProviderProtocol)?
             .providerConfiguration?["warpep"] as? String ?? ""
         let rawEntry = (protocolConfiguration as? NETunnelProviderProtocol)?
-            .providerConfiguration?["entry"] as? String
-        let entry = ServerEntry(rawValue: rawEntry ?? "") ?? .cdn
+            .providerConfiguration?["linkChoice"] as? String
+        let entry = rawEntry ?? "auto"
         let warp: (account: WarpAccount, endpoint: WarpEndpoint)?
         if let account = WarpAccount.from(json: warpJSON), let endpoint = WarpEndpoint(id: warpEndpoint) {
             warp = (account, endpoint)
@@ -41,7 +41,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     private func start(mode: RouteMode, strategy: DPIStrategy, customArgs: String,
-                       warp: (account: WarpAccount, endpoint: WarpEndpoint)?, entry: ServerEntry) throws {
+                       warp: (account: WarpAccount, endpoint: WarpEndpoint)?, entry: String) throws {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         let working = base.appendingPathComponent("working", isDirectory: true)
         let temp = base.appendingPathComponent("tmp", isDirectory: true)
@@ -71,26 +71,20 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             }
             config = SingConfig.buildDirect(strategy: strategy, customArgs: customArgs, warp: warp)
         } else {
-            // CDN first. Only use a complete, provisioned backup.
-            let useCDN = !Credentials.cdnUUID.isEmpty && !Credentials.cdnServer.isEmpty
-            guard useCDN || (!Credentials.realityUUID.isEmpty && !Credentials.realityServer.isEmpty) else {
-                throw NSError(domain: "Sanhehuey", code: 2,
-                              userInfo: [NSLocalizedDescriptionKey: "Не настроено подключение CDN или Reality"])
+            let ready = !Credentials.realityUUID.isEmpty && !Credentials.realityServer.isEmpty &&
+                !Credentials.realityPublicKey.isEmpty && !Credentials.realitySNI.isEmpty
+            guard entry != "reality" || ready else {
+                throw NSError(domain: "Sanhehuey", code: 2, userInfo: [NSLocalizedDescriptionKey: "Нет профиля Reality"])
             }
-            let host = useCDN ? Credentials.cdnServer : Credentials.realityServer
+            let reality = ready && entry != "cdn" ? ServerResolver.addresses(Credentials.realityServer) : []
             var alternate: String?
-            let serverIP = useCDN ? SiteAndTunnelNodes.primaryAddress(host) { endpoint in
+            let serverIP = entry == "reality" ? "" : SiteAndTunnelNodes.primaryAddress(Credentials.cdnServer) { endpoint in
                 let resolved = ServerResolver.addresses(endpoint)
                 alternate = resolved.dropFirst().first
                 return resolved.first ?? endpoint
-            } : ServerResolver.resolve(host)
-            let label = useCDN ? "cdn" : "reality"
-            NSLog("[Sanhehuey] \(label) \(host) -> \(serverIP)")
-            let backupReady = useCDN && !Credentials.realityUUID.isEmpty &&
-                !Credentials.realityServer.isEmpty && !Credentials.realityPublicKey.isEmpty &&
-                !Credentials.realitySNI.isEmpty
-            config = SingConfig.build(mode: mode, server: serverIP, cdn: useCDN,
-                                      backup: backupReady ? ServerResolver.resolve(Credentials.realityServer) : nil, alternate: alternate)
+            }
+            config = SingConfig.build(mode: mode, server: serverIP, cdn: entry != "reality",
+                                       reality: reality, alternate: alternate)
         }
         let service = LibboxNewService(config, platform, &error)
         if let error { throw error }

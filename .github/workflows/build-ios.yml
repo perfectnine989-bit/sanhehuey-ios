@@ -68,6 +68,11 @@ jobs:
               vq = u.parse_qs(v.query)
               r = [v.hostname or '', v.port or 443, u.unquote(v.username or ''),
                    vq.get('pbk', [''])[0], vq.get('sid', [''])[0], vq.get('sni', [''])[0]]
+          if not all(r[i] for i in [0,1,2,3,5]) or vq.get('security',[''])[0] != 'reality':
+              sys.exit('Reality profile missing or incomplete')
+          if r[0].lower().rstrip('.') in ('topg.cluni.space','sanhehuey.ru','sanhehuey.online'):
+              sys.exit('Reality endpoint not independent')
+          print('Independent Reality profile present')
           extra = (
               '    static let realityServer = "%s"\n'
               '    static let realityPort = %d\n'
@@ -210,8 +215,8 @@ jobs:
           echo "APP=$APP"
           rm -rf Payload && mkdir Payload && cp -R "$APP" Payload/
           for info in Payload/*.app/Info.plist Payload/*.app/PlugIns/*.appex/Info.plist; do
-            plutil -replace CFBundleShortVersionString -string 1.0.4 "$info"
-            plutil -replace CFBundleVersion -string 104 "$info"
+            plutil -replace CFBundleShortVersionString -string 1.0.5 "$info"
+            plutil -replace CFBundleVersion -string 105 "$info"
           done
           ldid -SApp/App.entitlements Payload/Sanhehuey.app/Sanhehuey || true
           ldid -SExtension/Extension.entitlements Payload/Sanhehuey.app/PlugIns/SanhehueyTunnel.appex/SanhehueyTunnel || true
@@ -250,7 +255,7 @@ jobs:
           "$(brew --prefix openssl@3)/bin/openssl" cms -encrypt -binary -aes256 -outform DER -in Sanhehuey-unsigned.ipa -out Main.ipa.cms "$RUNNER_TEMP/recipient.pem"
       - uses: actions/upload-artifact@v4
         with:
-          name: Main-104-protected
+          name: Main-105-protected
           path: Main.ipa.cms
           retention-days: 1
           if-no-files-found: error

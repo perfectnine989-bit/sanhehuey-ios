@@ -212,7 +212,7 @@ enum SingConfig {
     }
 
     /// `server` — уже готовый IP-адрес сервера (см. ServerResolver), чтобы запуск не зависел от DNS.
-    static func build(mode: RouteMode, server: String, cdn: Bool, backup: String? = nil, alternate: String? = nil) -> String {
+    static func build(mode: RouteMode, server: String, cdn: Bool, reality: [String] = [], alternate: String? = nil) -> String {
         var dnsRules: [[String: Any]] = []
         var routeRules: [[String: Any]] = [
             ["action": "sniff"],
@@ -246,38 +246,37 @@ enum SingConfig {
         if !ruleSets.isEmpty { route["rule_set"] = ruleSets }
 
         let direct: [String: Any] = ["type": "direct", "tag": "direct"]
-        let outbounds: [[String: Any]]
+        var exits = [[String: Any]]()
+        var tags = [String]()
+        for (i, address) in reality.enumerated() {
+            let tag = "reality-\(i)"
+            exits.append(realityOutbound(tag: tag, server: address))
+            tags.append(tag)
+        }
         if cdn {
-            // Проверку выходов выполняет расширение внутри Libbox.
             var nodes = SiteAndTunnelNodes.cloudflareNodes(primary: server)
             if let alternate, !nodes.contains(alternate) { nodes.insert(alternate, at: min(1, nodes.count)) }
-            var exits = nodes.indices.map { cdnOutbound(tag: "cdn-\($0)", address: nodes[$0]) }
-            var tags = nodes.indices.map { "cdn-\($0)" }
-            // The core tests four routes concurrently. Include both independent IPs in the first batch.
+            var cdnTags = nodes.indices.map { "cdn-\($0)" }
+            exits += nodes.indices.map { cdnOutbound(tag: cdnTags[$0], address: nodes[$0]) }
             for (index, address) in FinlandRelay.addresses.enumerated() {
                 let tag = "fi-\(index)"
                 exits.append(cdnOutbound(tag: tag, address: address, relay: true))
-                tags.insert(tag, at: min(2 + index, tags.count))
+                cdnTags.insert(tag, at: min(1 + index * 2, cdnTags.count))
             }
-            if let backup {
-                exits.append(realityOutbound(tag: "backup", server: backup))
-                tags.append("backup")
-            }
-            let selector: [String: Any] = [
-                "type": "selector", "tag": "proxy", "outbounds": tags,
-                "default": tags[0], "interrupt_exist_connections": true
-            ]
-            outbounds = [selector] + exits + [direct]
-        } else {
-            outbounds = [realityOutbound(tag: "proxy", server: server), direct]
+            tags += cdnTags
         }
+        let selector: [String: Any] = [
+            "type": "selector", "tag": "proxy", "outbounds": tags,
+            "default": tags.first ?? "", "interrupt_exist_connections": true
+        ]
+        let outbounds = [selector] + exits + [direct]
 
         let config: [String: Any] = [
             "log": ["level": "warn", "timestamp": true],
             "dns": [
                 "servers": [
                     ["type": "udp", "tag": "dns-local", "server": "77.88.8.8"],
-                    ["type": "https", "tag": "dns-remote", "server": "1.1.1.1", "detour": "proxy"]
+                    ["type": "https", "tag": "dns-remote", "server": cdn ? "1.1.1.1" : "8.8.8.8", "detour": "proxy"]
                 ],
                 "rules": dnsRules,
                 "final": "dns-remote",

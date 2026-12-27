@@ -63,8 +63,8 @@ struct ProfileScreen: View {
                 }
 
                 infoCard(title: "СОЕДИНЕНИЕ", rows: [
-                    ("Протокол", vpn.mode == .direct ? "Без сервера" : (vpn.routeState == "backup" ? ServerEntry.reality.protocolName : (relayLabel == nil ? EntryStore.current.protocolName : "VLESS · Финляндия"))),
-                    ("Маскировка", vpn.mode == .direct ? "Обход DPI на телефоне" : (vpn.routeState == "backup" ? ServerEntry.reality.masking : (relayLabel ?? EntryStore.current.masking))),
+                    ("Протокол", vpn.mode == .direct ? "Без сервера" : ((vpn.routeState.hasPrefix("reality") || vpn.linkChoice == "reality") ? ServerEntry.reality.protocolName : (relayLabel == nil ? ServerEntry.cdn.protocolName : "VLESS · Финляндия"))),
+                    ("Маскировка", vpn.mode == .direct ? "Обход DPI на телефоне" : ((vpn.routeState.hasPrefix("reality") || vpn.linkChoice == "reality") ? ServerEntry.reality.masking : (relayLabel ?? ServerEntry.cdn.masking))),
                     ("Режим", vpn.mode.title),
                     ("Статус", vpn.statusText)
                 ])
@@ -201,3 +201,4 @@ struct ProfileScreen: View {
         .liquidGlass(RoundedRectangle(cornerRadius: 24, style: .continuous), tint: Color.black.opacity(0.22))
     }
 }
+

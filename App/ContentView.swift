@@ -104,6 +104,18 @@ struct HomeScreen: View {
             ModePicker(palette: palette)
                 .padding(.horizontal, 20)
 
+            if vpn.mode != .direct {
+                Picker("Подключение", selection: $vpn.linkChoice) {
+                    Text("Авто").tag("auto")
+                    Text("Reality").tag("reality")
+                    Text("CDN").tag("cdn")
+                }
+                .pickerStyle(.segmented)
+                .disabled(vpn.isOn || vpn.status == .disconnecting)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+            }
+
             if vpn.mode == .direct {
                 StrategyCard(palette: palette)
                     .padding(.horizontal, 20)

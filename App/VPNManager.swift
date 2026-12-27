@@ -15,6 +15,10 @@ final class VPNManager: ObservableObject {
         didSet { UserDefaults.standard.set(mode.rawValue, forKey: "routeMode") }
     }
 
+    @Published var linkChoice = UserDefaults.standard.string(forKey: "linkChoice105") ?? "auto" {
+        didSet { UserDefaults.standard.set(linkChoice, forKey: "linkChoice105") }
+    }
+
     let traffic = TrafficMonitor()
     @Published private(set) var routeState = ""
     @Published private var verified = false
@@ -79,7 +83,7 @@ final class VPNManager: ObservableObject {
         case "checking": return "Проверка маршрутов"
         case "unavailable": return "Нет ответа от узлов"
         default:
-            let label = routeState.hasPrefix("cdn-") ? "CDN" : (routeState.hasPrefix("fi-") ? "FI" : "Резерв")
+            let label = routeState.hasPrefix("cdn-") ? "CDN" : (routeState.hasPrefix("fi-") ? "FI" : "Reality")
             return label + (verified ? " · связь есть" : " · узел отвечает, проверяю интернет")
         }
     }
@@ -166,7 +170,7 @@ final class VPNManager: ObservableObject {
             "mode": mode.rawValue,
             "strategy": currentStrategy.rawValue,
             "bdargs": StrategyStore.customArgs,
-            "entry": EntryStore.current.rawValue
+            "linkChoice": linkChoice
         ]
         // WARP касается только режима «Без сервера»
         if mode == .direct, WarpStore.enabled, let account = WarpStore.account {
