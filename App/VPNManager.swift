@@ -147,7 +147,6 @@ final class VPNManager: ObservableObject {
     }
 
     private func prepare() async throws -> NETunnelProviderManager {
-        if mode != .direct { Task { await SiteRoutes.shared.warmUp() } }
         let m = manager ?? NETunnelProviderManager()
         let proto = NETunnelProviderProtocol()
         proto.providerBundleIdentifier = extensionBundleID()

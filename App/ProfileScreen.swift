@@ -35,10 +35,17 @@ struct ProfileScreen: View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 16) {
                 identity
+                if !site.loaded && !site.checking && site.issue == nil {
+                    Button("Загрузить профиль") { Task { await site.refresh() } }
+                        .buttonStyle(.bordered)
+                        .tint(Theme.goldLight)
+                    Text("Для подключения VPN профиль не требуется.")
+                        .font(Theme.body(13)).foregroundColor(Theme.muted)
+                }
                 if site.checking {
                     ProgressView("Проверяю профиль…").font(Theme.body(13))
                 } else if let issue = site.issue {
-                    Text(issue + " · Потяни вниз для повтора")
+                    Text(issue + " · VPN можно включить без профиля")
                         .font(Theme.body(13)).foregroundColor(Theme.muted)
                         .multilineTextAlignment(.center)
                 }
@@ -77,9 +84,6 @@ struct ProfileScreen: View {
             .padding(.horizontal, 20)
             .padding(.top, 14)
             .padding(.bottom, 20)
-        }
-        .task {
-            if !site.loaded && !site.checking { await site.refresh() }
         }
         .refreshable { await site.refresh() }
     }

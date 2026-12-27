@@ -78,7 +78,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                               userInfo: [NSLocalizedDescriptionKey: "Не настроено подключение CDN или Reality"])
             }
             let host = useCDN ? Credentials.cdnServer : Credentials.realityServer
-            let serverIP = ServerResolver.resolve(host)
+            let serverIP = useCDN ? SiteAndTunnelNodes.primaryAddress(host, resolve: ServerResolver.resolve) : ServerResolver.resolve(host)
             let label = useCDN ? "cdn" : "reality"
             NSLog("[Sanhehuey] \(label) \(host) -> \(serverIP)")
             let backupReady = useCDN && !Credentials.realityUUID.isEmpty &&
