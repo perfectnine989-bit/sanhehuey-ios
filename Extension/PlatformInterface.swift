@@ -191,7 +191,9 @@ final class PlatformInterface: NSObject, LibboxPlatformInterfaceProtocol {
         if path.status == .unsatisfied || path.availableInterfaces.isEmpty {
             listener.updateDefaultInterface("", interfaceIndex: -1, isExpensive: false, isConstrained: false)
         } else {
-            let defaultInterface = path.availableInterfaces[0]
+            let defaultInterface = path.availableInterfaces.first {
+                ($0.type == .cellular || $0.type == .wifi || $0.type == .wiredEthernet) && path.usesInterfaceType($0.type)
+            } ?? path.availableInterfaces[0]
             listener.updateDefaultInterface(defaultInterface.name, interfaceIndex: Int32(defaultInterface.index), isExpensive: path.isExpensive, isConstrained: path.isConstrained)
         }
     }

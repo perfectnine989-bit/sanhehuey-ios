@@ -10,6 +10,9 @@ struct OfflineMain {
         }
         let custom = SiteAndTunnelNodes.primaryAddress("cdn.example.org") { _ in "192.0.2.1" }
         precondition(SiteAndTunnelNodes.cloudflareNodes(primary: custom).first == "192.0.2.1")
+        precondition(ServerResolver.lookup("::1") == ["::1"])
+        precondition(ServerResolver.lookup("127.0.0.1") == ["127.0.0.1"])
         print("Independent startup tests passed")
     }
 }
+

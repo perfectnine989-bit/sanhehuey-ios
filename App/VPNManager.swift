@@ -73,11 +73,22 @@ final class VPNManager: ObservableObject {
 
     var isOn: Bool { status == .connected || status == .connecting || status == .reasserting }
 
+    var routeSummary: String {
+        switch routeState {
+        case "": return "Жду ответ туннеля"
+        case "checking": return "Проверка маршрутов"
+        case "unavailable": return "Нет ответа от узлов"
+        default:
+            let label = routeState.hasPrefix("cdn-") ? "CDN" : (routeState.hasPrefix("fi-") ? "FI" : "Резерв")
+            return label + (verified ? " · связь есть" : " · узел отвечает, проверяю интернет")
+        }
+    }
+
     var statusText: String {
         switch status {
         case .connected:
             if mode == .direct { return "Обход включён" }
-            if verified { return "Защищено" }
+            if verified && routeState != "unavailable" { return "Защищено" }
             if routeState == "unavailable" { return "Нет связи · повтор" }
             return missed >= 2 ? "Проверяю сеть…" : "Проверяю связь…"
         case .connecting, .reasserting: return "Подключение…"
@@ -233,3 +244,4 @@ final class VPNManager: ObservableObject {
         }
     }
 }
+

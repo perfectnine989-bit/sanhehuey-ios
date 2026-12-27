@@ -78,14 +78,19 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                               userInfo: [NSLocalizedDescriptionKey: "Не настроено подключение CDN или Reality"])
             }
             let host = useCDN ? Credentials.cdnServer : Credentials.realityServer
-            let serverIP = useCDN ? SiteAndTunnelNodes.primaryAddress(host, resolve: ServerResolver.resolve) : ServerResolver.resolve(host)
+            var alternate: String?
+            let serverIP = useCDN ? SiteAndTunnelNodes.primaryAddress(host) { endpoint in
+                let resolved = ServerResolver.addresses(endpoint)
+                alternate = resolved.dropFirst().first
+                return resolved.first ?? endpoint
+            } : ServerResolver.resolve(host)
             let label = useCDN ? "cdn" : "reality"
             NSLog("[Sanhehuey] \(label) \(host) -> \(serverIP)")
             let backupReady = useCDN && !Credentials.realityUUID.isEmpty &&
                 !Credentials.realityServer.isEmpty && !Credentials.realityPublicKey.isEmpty &&
                 !Credentials.realitySNI.isEmpty
             config = SingConfig.build(mode: mode, server: serverIP, cdn: useCDN,
-                                      backup: backupReady ? Credentials.realityServer : nil)
+                                      backup: backupReady ? ServerResolver.resolve(Credentials.realityServer) : nil, alternate: alternate)
         }
         let service = LibboxNewService(config, platform, &error)
         if let error { throw error }
@@ -122,3 +127,4 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         completionHandler?(messageData)
     }
 }
+

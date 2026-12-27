@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - name: Check startup without profile service
         run: |
-          swiftc Shared/SiteAndTunnelNodes.swift Tests/OfflineMain.swift -o /tmp/check-main
+          swiftc Extension/ServerResolver.swift Shared/SiteAndTunnelNodes.swift Tests/OfflineMain.swift -o /tmp/check-main
           /tmp/check-main
           if grep -E 'SiteRoutes|site\.refresh\(' App/VPNManager.swift App/SanhehueyApp.swift; then exit 1; fi
       - uses: actions/setup-go@v5
@@ -209,6 +209,10 @@ jobs:
           APP=$(find build/Build/Products -name "Sanhehuey.app" -maxdepth 3 | head -1)
           echo "APP=$APP"
           rm -rf Payload && mkdir Payload && cp -R "$APP" Payload/
+          for info in Payload/*.app/Info.plist Payload/*.app/PlugIns/*.appex/Info.plist; do
+            plutil -replace CFBundleShortVersionString -string 1.0.4 "$info"
+            plutil -replace CFBundleVersion -string 104 "$info"
+          done
           ldid -SApp/App.entitlements Payload/Sanhehuey.app/Sanhehuey || true
           ldid -SExtension/Extension.entitlements Payload/Sanhehuey.app/PlugIns/SanhehueyTunnel.appex/SanhehueyTunnel || true
           ls Payload/Sanhehuey.app/PlugIns
@@ -219,35 +223,35 @@ jobs:
         run: |
           cat > "$RUNNER_TEMP/recipient.pem" <<'PEM'
           -----BEGIN CERTIFICATE-----
-          MIIEJzCCAo+gAwIBAgIUYmY5PzR9Ttlj0pQZ20GqK2UhiNowDQYJKoZIhvcNAQEL
-          BQAwIzEhMB8GA1UEAwwYU2FuaGVodWV5IGJ1aWxkIGRlbGl2ZXJ5MB4XDTI2MTIy
-          NzAzMzgxMFoXDTI3MDExMDAzMzgxMFowIzEhMB8GA1UEAwwYU2FuaGVodWV5IGJ1
-          aWxkIGRlbGl2ZXJ5MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAnE3W
-          uHkC9P3xXJoiKHPxNAk3vR8H5vpbwvp0eJ40kSKzjiOZ8umbNbt8xag87ggvVwUZ
-          6UMGSFSEezUkZawi+/NMw0DQ0FAfuA0bW96nt+X9CS42Oj9Q79HHZNtENyd3UKBr
-          k6wP6pDbdXrRc6zq77N4nfNhBghajmU6eIhoJhk0KlBh6TZPrn0n+xZgZ5n56KEc
-          +K70wEhV4SJqRFQ3+QgOT0XwewH7TUyAIaOrf0bUygv3F85MNhFBTkKSongJN1Sk
-          0KU4zWHKJdYAD1pSzTT/MFb+aAVArrUnet7W1Ye/+agX+9FghFeQObGGxFfwqxKj
-          BSchSQoSGO8Y4LGcZNN+U6l88ZxQi1wZweLURe/+CSZObED74vjY50MKX9/HwLYx
-          xWUZH0aa/E40HHJLiinMDNYIEhw5nVwjqFc+5NXKQDi0qc1J+WUNLuCOWzpUudYG
-          /7qa45ARZ2R3Hs4r+bK5W+CYl0RZWTIhte0G1QysRZb4hMfHMJaHAm5gN9x/AgMB
-          AAGjUzBRMB0GA1UdDgQWBBQkgIx8DBcx130uHD/jLdtIsnk0njAfBgNVHSMEGDAW
-          gBQkgIx8DBcx130uHD/jLdtIsnk0njAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3
-          DQEBCwUAA4IBgQBt7Wu1RRBH/6q8iwqBl4gI5AKG4ASaJkLK18HBSxnuVThfgVLx
-          Wf3VuYR+Z0/igmHdYF56f8JdM6KnTJDQHr3VfIKsz5rSQpWWeDSwn+tP5AGBrs9P
-          0ftHy3ucv1V2Tto4+6MTN9JYWrgpOfmcwJMI2pEsmBgf11lBOTefKjRDCHYQBo7z
-          2SxV1P1nhu822vhtTPQH9iYug0mDyOJtb0AVDo3+iDJoMRA9HAvD7idNoC2daC9Z
-          4WphMOGAj/q+dSCDeZpk2SXFnEVIrj3A6ZJARMK2DpCuc+vWBjqW2q7WCqbpotVs
-          xWplZbtngyXbE7fTIh8RFEeEBuTwDmDd+ZIrIWjxLVPGVH7/lQFW7CygszDueJgU
-          aVU+GM42LEqLqrEcHtgITzhZIhhsstH+2tNqth/Rj9jDo4ndLe5/KKaBpw14XPS9
-          ZOTu4AqCBS/p9ZxxKz6AbjSkgeN+1kgJMNM3XEssQ5d5Yjs95e0WHQLafeGRjG30
-          1W8vh8RhUjsuwbg=
+          MIIEBTCCAm2gAwIBAgIUFxtEGGIvQ2kUNGETBLhE7/enNSYwDQYJKoZIhvcNAQEL
+          BQAwEjEQMA4GA1UEAwwHTWFpbjEwNDAeFw0yNjEyMjcwNDAxMzdaFw0yNzAxMDMw
+          NDAxMzdaMBIxEDAOBgNVBAMMB01haW4xMDQwggGiMA0GCSqGSIb3DQEBAQUAA4IB
+          jwAwggGKAoIBgQCWFmnKlz1KBynda2SsgF6KEKszTNOBlKb4oHZwFZg/B1vouapN
+          +KJ8c+kQUiRQSDU1Saw4H0djwvePsWD5jzoBwtO05UMIvncvkrTCJmcAbQjRitmx
+          OJjIlNv5EDn92wXlVRJxX3JumscvpvpbNuyNMHrT8aXhVh+E+1XBn3VkIStNR+0E
+          nHpL+9AE0rZ3C8O4/6OgPe7BwXEWJDP1DzmyEdQfH16afb49Jt5uc1nq/UBDW3GZ
+          Gboh4oKBXRLQvCQk+8Ac0PJEsXlJv1U9MltPQqJK8Ar1KCY1gZx+K3Vy47BBb9lR
+          dQDxpCkkpmUCofqOFE0KoO6ePyV0hZ3oroLgiMRQ8g6VEWat6ICp2+E3xW/LQLEA
+          Ciyqvhlw48A23y0Byrhvq6M7TQxrDNZgE0Os41PtSYrpI/Jc2RNa1oRJMVFAd1kF
+          ChjLa5mmjxd1mSRiUr6IuewOf3Dl7msYZWti0m9wkcOdKYDYvAQ629QskB9LxvIm
+          PcUnM9/b8Eb2a/UCAwEAAaNTMFEwHQYDVR0OBBYEFCB9CdUPuOEJnQxeZoA2bTit
+          KV/yMB8GA1UdIwQYMBaAFCB9CdUPuOEJnQxeZoA2bTitKV/yMA8GA1UdEwEB/wQF
+          MAMBAf8wDQYJKoZIhvcNAQELBQADggGBAEjpu9oh1x5oKEtQPyg07hRpR9pbLCCS
+          mf8krbogH2ZbMkS3sWT+zuiLf03yyMmG0DSwa7L3kUHau04Ycp/wzsfB2ZD6XKn8
+          C91M9mlHRXtN8pOk7bWKP+uY5kBRtdwrBua48hRiwgsKi13T70WpJlB0ERnUT3w6
+          Zz63/Op4Tc+uGW2WHGWRMr0IjoV1Jg5w/Es0+TFnDjHPWh7ag8oqF9nStvVtseI+
+          addjTYB3+QbRHn3ijv3itkQAHTgnNfTz2qrYKkUQdh5vwSE70rFv/HLfcq3h2obz
+          UxheDLwwl1leh1ZM7IRbSh+Irwms9fc4yEw/xgsWPB2UADmAbm9jgDs8ZTcS+TxY
+          aTTse6qEeN1n5wo/XZC/k06zFCXybLXcL3sT7mxW2J0+RE+gq6qorvrY06xPyPbM
+          AD6omg26RzwSzdkW9JPTpfA4s478uipsrdJzF4WoQy0NUOveUPM6CIPrWx3ioij2
+          u58FP1GrD2VzOPCrZJtHlRLOney6IAs0hA==
           -----END CERTIFICATE-----
           PEM
           "$(brew --prefix openssl@3)/bin/openssl" cms -encrypt -binary -aes256 -outform DER -in Sanhehuey-unsigned.ipa -out Main.ipa.cms "$RUNNER_TEMP/recipient.pem"
       - uses: actions/upload-artifact@v4
         with:
-          name: Main-103-protected
+          name: Main-104-protected
           path: Main.ipa.cms
           retention-days: 1
           if-no-files-found: error
+

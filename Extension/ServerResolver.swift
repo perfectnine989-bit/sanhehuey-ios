@@ -1,59 +1,52 @@
 import Foundation
+import Darwin
 
-/// Определяет IPv4-адрес сервера обычным системным DNS (оператора) до запуска туннеля.
-/// Так подключение не зависит от публичных DNS, которые на мобильных сетях и точках доступа могут тормозить.
-/// Последний удачный адрес запоминается на случай, если DNS недоступен.
 enum ServerResolver {
-    private static let cachePrefix = "server.ip.v4."
-
-    private final class Box {
-        var value: String?
+    private final class ResultBox {
+        var addresses = [String]()
     }
 
     static func resolve(_ host: String) -> String {
-        if isIPv4(host) { return host }
-        let cacheKey = cachePrefix + host
+        addresses(host).first ?? host
+    }
 
-        let box = Box()
-        let semaphore = DispatchSemaphore(value: 0)
+    static func addresses(_ host: String) -> [String] {
+        let box = ResultBox()
+        let ready = DispatchSemaphore(value: 0)
         DispatchQueue.global(qos: .userInitiated).async {
-            box.value = lookup(host)
-            semaphore.signal()
+            box.addresses = lookup(host)
+            ready.signal()
         }
-        _ = semaphore.wait(timeout: .now() + 4)
-
-        if let ip = box.value {
-            UserDefaults.standard.set(ip, forKey: cacheKey)
-            return ip
+        let key = "endpoint.addresses.v2." + host
+        if ready.wait(timeout: .now() + 3) == .success, !box.addresses.isEmpty {
+            UserDefaults.standard.set(box.addresses, forKey: key)
+            return box.addresses
         }
-        return UserDefaults.standard.string(forKey: cacheKey) ?? host
+        if let saved = UserDefaults.standard.stringArray(forKey: key), !saved.isEmpty { return saved }
+        return [UserDefaults.standard.string(forKey: "server.ip.v4." + host) ?? host]
     }
 
-    private static func isIPv4(_ s: String) -> Bool {
-        var addr = in_addr()
-        return inet_pton(AF_INET, s, &addr) == 1
-    }
-
-    private static func lookup(_ host: String) -> String? {
+    static func lookup(_ host: String) -> [String] {
         var hints = addrinfo()
-        hints.ai_family = AF_INET
-        hints.ai_socktype = SOCK_DGRAM
-        var result: UnsafeMutablePointer<addrinfo>?
-        guard getaddrinfo(host, nil, &hints, &result) == 0, let first = result else { return nil }
-        defer { freeaddrinfo(result) }
-
-        var cursor: UnsafeMutablePointer<addrinfo>? = first
+        hints.ai_family = AF_UNSPEC
+        hints.ai_socktype = SOCK_STREAM
+        var first: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(host, nil, &hints, &first) == 0, let head = first else { return [] }
+        defer { freeaddrinfo(head) }
+        var result = [String]()
+        var families = Set<Int32>()
+        var cursor = first
         while let node = cursor {
-            if node.pointee.ai_family == AF_INET, let addr = node.pointee.ai_addr {
-                var sin = sockaddr_in()
-                memcpy(&sin, addr, MemoryLayout<sockaddr_in>.size)
-                var inAddr = sin.sin_addr
-                var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
-                inet_ntop(AF_INET, &inAddr, &buffer, socklen_t(INET_ADDRSTRLEN))
-                return String(cString: buffer)
+            let item = node.pointee
+            cursor = item.ai_next
+            guard item.ai_family == AF_INET6 || item.ai_family == AF_INET,
+                  !families.contains(item.ai_family), let addr = item.ai_addr else { continue }
+            var buf = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            if getnameinfo(addr, item.ai_addrlen, &buf, socklen_t(NI_MAXHOST), nil, 0, NI_NUMERICHOST) == 0 {
+                families.insert(item.ai_family)
+                result.append(String(cString: buf))
             }
-            cursor = node.pointee.ai_next
         }
-        return nil
+        return result
     }
 }

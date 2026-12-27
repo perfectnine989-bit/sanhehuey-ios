@@ -211,8 +211,8 @@ enum SingConfig {
             ]
     }
 
-    /// `server` — уже готовый IPv4-адрес сервера (см. ServerResolver), чтобы запуск не зависел от DNS.
-    static func build(mode: RouteMode, server: String, cdn: Bool, backup: String? = nil) -> String {
+    /// `server` — уже готовый IP-адрес сервера (см. ServerResolver), чтобы запуск не зависел от DNS.
+    static func build(mode: RouteMode, server: String, cdn: Bool, backup: String? = nil, alternate: String? = nil) -> String {
         var dnsRules: [[String: Any]] = []
         var routeRules: [[String: Any]] = [
             ["action": "sniff"],
@@ -249,7 +249,8 @@ enum SingConfig {
         let outbounds: [[String: Any]]
         if cdn {
             // Проверку выходов выполняет расширение внутри Libbox.
-            let nodes = SiteAndTunnelNodes.cloudflareNodes(primary: server)
+            var nodes = SiteAndTunnelNodes.cloudflareNodes(primary: server)
+            if let alternate, !nodes.contains(alternate) { nodes.insert(alternate, at: min(1, nodes.count)) }
             var exits = nodes.indices.map { cdnOutbound(tag: "cdn-\($0)", address: nodes[$0]) }
             var tags = nodes.indices.map { "cdn-\($0)" }
             // The core tests four routes concurrently. Include both independent IPs in the first batch.
@@ -286,7 +287,7 @@ enum SingConfig {
                 "type": "tun",
                 "tag": "tun-in",
                 "address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
-                "mtu": 1400,
+                "mtu": 1280,
                 "auto_route": true,
                 "stack": "mixed"
             ]],
@@ -298,3 +299,4 @@ enum SingConfig {
         return String(data: data, encoding: .utf8) ?? "{}"
     }
 }
+

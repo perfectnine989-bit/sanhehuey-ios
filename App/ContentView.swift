@@ -79,6 +79,13 @@ struct HomeScreen: View {
                         .shadow(color: Color.black.opacity(0.9), radius: 5)
                 }
 
+                if vpn.status == .connected && vpn.mode != .direct {
+                    Text(vpn.routeSummary)
+                        .font(Theme.body(12))
+                        .foregroundColor(Theme.muted)
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(1)
+                }
                 if let error = vpn.errorText {
                     Text(error)
                         .font(Theme.body(12))
@@ -115,3 +122,4 @@ struct HomeScreen: View {
         }
     }
 }
+
